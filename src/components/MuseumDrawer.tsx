@@ -14,6 +14,7 @@ import {
   Languages,
   Map as MapIcon,
   MessageSquarePlus,
+  Network,
   Palette,
   PenTool,
   Search,
@@ -26,6 +27,7 @@ export type DrawerRoute =
   | 'exterior'
   | 'atrium'
   | 'tours'
+  | 'graph'
   | 'literature'
   | 'glossary'
   | 'timeline'
@@ -85,6 +87,13 @@ export const MuseumDrawer: React.FC<MuseumDrawerProps> = ({
       icon: <Compass size={18} />,
       active: currentView === 'tours',
       action: () => onNavigate('tours'),
+    },
+    {
+      label: '织识 · 知识图谱',
+      sub: '参观/微测验点亮星图',
+      icon: <Network size={18} />,
+      active: currentView === 'graph',
+      action: () => onNavigate('graph'),
     },
     {
       label: '全馆语义检索',

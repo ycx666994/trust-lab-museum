@@ -10,6 +10,7 @@ import {
   FlaskConical,
   Gavel,
   Languages,
+  Network,
   PenTool,
   Sparkles,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ interface IndoorMapAtriumViewProps {
   stamped: Set<ExhibitId>;
   onSelectExhibit: (id: ExhibitId) => void;
   onOpenTours: () => void;
+  onOpenGraph: () => void;
   onOpenLiterature: () => void;
   onOpenGlossary: () => void;
   onOpenIcebreaker: () => void;
@@ -58,6 +60,7 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
   stamped,
   onSelectExhibit,
   onOpenTours,
+  onOpenGraph,
   onOpenLiterature,
   onOpenGlossary,
   onOpenIcebreaker,
@@ -335,6 +338,9 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
             馆内特色专厅：
           </span>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenGraph(); }}>
+              <Network size={14} color="#7d352b" /> 织识 · 知识图谱
+            </button>
             <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenLiterature(); }}>
               <BookOpen size={14} color="#7d352b" /> 文献知见录 (24篇)
             </button>

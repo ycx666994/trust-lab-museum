@@ -29,6 +29,7 @@ import { TimelineRiverView } from './components/TimelineRiverView';
 import { LiveMachineView } from './components/LiveMachineView';
 import { RedPenAuditView } from './components/RedPenAuditView';
 import { RogueAiGameView } from './components/RogueAiGameView';
+import { KnowledgeGraphView } from './components/KnowledgeGraphView';
 import { CuratedRef, CuratorStudioView } from './components/CuratorStudioView';
 import { BlueprintTarget } from './components/SpatialBlueprintModal';
 import { GUIDED_TOURS, GuidedTourBar, TourId } from './components/GuidedTourBar';
@@ -53,6 +54,7 @@ import { museumAudio } from './engines/audio';
 type Route =
   | BlueprintTarget
   | { view: 'tours' }
+  | { view: 'graph' }
   | { view: 'literature' }
   | { view: 'glossary' }
   | { view: 'rogue' };
@@ -66,6 +68,7 @@ const ATRIUM_GUIDES: Record<PersonaId, string> = {
 
 const STORAGE_STAMP = 'trustlab.v2.stamped';
 const STORAGE_STUDIO = 'trustlab.v5.studio';
+const STORAGE_KG_LIT = 'trustlab.v8.kg_lit';
 
 export const App: React.FC = () => {
   const [route, setRoute] = useState<Route>({ view: 'exterior' });
@@ -90,6 +93,30 @@ export const App: React.FC = () => {
     }
     return new Set();
   });
+
+  const [litKgNodes, setLitKgNodes] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KG_LIT);
+      if (raw) return new Set(JSON.parse(raw) as string[]);
+    } catch {
+      // ignore
+    }
+    return new Set(['core']);
+  });
+
+  const lightKgNode = useCallback((nodeId: string) => {
+    setLitKgNodes((prev) => {
+      if (prev.has(nodeId)) return prev;
+      const next = new Set(prev);
+      next.add(nodeId);
+      try {
+        localStorage.setItem(STORAGE_KG_LIT, JSON.stringify([...next]));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   const [studioItems, setStudioItems] = useState<CuratedRef[]>(() => {
     try {
@@ -254,6 +281,8 @@ export const App: React.FC = () => {
       ? '大厅三维地图'
       : route.view === 'tours'
       ? '选择游览方式'
+      : route.view === 'graph'
+      ? '织识 · 知识图谱'
       : route.view === 'literature'
       ? 'AI 失效文献知见录'
       : route.view === 'glossary'
@@ -473,6 +502,7 @@ export const App: React.FC = () => {
               stamped={stamped}
               onSelectExhibit={(id) => setRoute({ view: 'exhibit', id })}
               onOpenTours={() => setRoute({ view: 'tours' })}
+              onOpenGraph={() => setRoute({ view: 'graph' })}
               onOpenLiterature={() => setRoute({ view: 'literature' })}
               onOpenGlossary={() => setRoute({ view: 'glossary' })}
               onOpenIcebreaker={() => setShowIcebreaker(true)}
@@ -489,6 +519,17 @@ export const App: React.FC = () => {
             <TourSelectorView
               onBackToMap={() => setRoute({ view: 'atrium' })}
               onStartTour={startTour}
+            />
+          )}
+
+          {route.view === 'graph' && (
+            <KnowledgeGraphView
+              stamped={stamped}
+              litNodeIds={litKgNodes}
+              onLightNode={lightKgNode}
+              onBack={() => setRoute({ view: 'atrium' })}
+              onJumpExhibit={(id) => setRoute({ view: 'exhibit', id })}
+              onNavigateView={(view) => setRoute({ view })}
             />
           )}
 

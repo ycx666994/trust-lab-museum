@@ -694,7 +694,7 @@ export const ExhibitM9Deepfake: React.FC<Props> = ({ onComplete }) => {
                   </span>
                 </div>
                 <div style={{ fontSize: 12.2, color: 'var(--stage-sub)', lineHeight: 1.5 }}>
-                  {isFound ? a.detail : `线索提示：${a.hint}`}
+                  {isFound ? a.detail : '尚未发现。请用 2.5× 放大镜配合三档滤镜自行在画面中搜寻异常。'}
                 </div>
               </div>
             );
