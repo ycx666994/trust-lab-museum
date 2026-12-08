@@ -1,0 +1,418 @@
+:root {
+  /* Palace Museum × Dunhuang Warm Cultural Heritage Palette (Default!) */
+  --bg-void: #f4ede0;
+  --bg-gallery: #ebe2d2;
+  --bg-vitrine: rgba(252, 248, 240, 0.92);
+  --bg-vitrine-solid: #fcf8f0;
+  --bg-card: rgba(255, 252, 246, 0.92);
+  --vermilion: #7d352b;
+  --vermilion-deep: #62261e;
+  --border-subtle: rgba(68, 48, 34, 0.14);
+  --border-brass: rgba(168, 122, 36, 0.45);
+  --brass: #a87a24;
+  --brass-bright: #8a6012;
+  --text-primary: #241c16;
+  --text-secondary: #5c4e43;
+  --text-muted: #847466;
+  --topbar-bg: rgba(250, 245, 236, 0.86);
+  /* Unified Exhibit Stage Tokens (Warm Heritage Daylight) */
+  --stage-panel: #fbf7ef;
+  --stage-panel-alt: #f2e8d8;
+  --stage-canvas: #1f1b18;
+  --stage-canvas-ink: #f6efe4;
+  --stage-ink: #241c16;
+  --stage-sub: #5c4e43;
+  --stage-ok-bg: rgba(22, 163, 74, 0.11);
+  --stage-ok-border: rgba(22, 163, 74, 0.36);
+  --stage-ok-ink: #166534;
+  --stage-danger-bg: rgba(185, 28, 28, 0.09);
+  --stage-danger-border: rgba(185, 28, 28, 0.35);
+  --stage-danger-ink: #991b1b;
+  --stage-warn-bg: rgba(180, 83, 9, 0.1);
+  --stage-warn-border: rgba(180, 83, 9, 0.35);
+  --stage-warn-ink: #92400e;
+  --font-serif: 'Noto Serif SC Local', 'Songti SC', 'SimSun', Georgia, serif;
+  --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --shadow-vitrine: 0 18px 46px -14px rgba(45, 30, 18, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Optional Night Gallery Mode (press T) */
+[data-theme='night'] {
+  --bg-void: #12100e;
+  --bg-gallery: #1b1714;
+  --bg-vitrine: rgba(28, 24, 21, 0.88);
+  --bg-vitrine-solid: #1c1815;
+  --bg-card: rgba(34, 29, 25, 0.86);
+  --border-subtle: rgba(242, 213, 126, 0.14);
+  --border-brass: rgba(212, 175, 55, 0.42);
+  --brass: #d4af37;
+  --brass-bright: #f2d57e;
+  --text-primary: #f6efe4;
+  --text-secondary: #c7bbae;
+  --text-muted: #938577;
+  --topbar-bg: rgba(22, 18, 15, 0.86);
+  --stage-panel: #221d19;
+  --stage-panel-alt: #2b241f;
+  --stage-canvas: #120f0d;
+  --stage-canvas-ink: #f6efe4;
+  --stage-ink: #f6efe4;
+  --stage-sub: #c7bbae;
+  --stage-ok-bg: rgba(52, 211, 153, 0.14);
+  --stage-ok-border: rgba(52, 211, 153, 0.4);
+  --stage-ok-ink: #6ee7b7;
+  --stage-danger-bg: rgba(239, 68, 68, 0.14);
+  --stage-danger-border: rgba(239, 68, 68, 0.42);
+  --stage-danger-ink: #fca5a5;
+  --stage-warn-bg: rgba(245, 158, 11, 0.14);
+  --stage-warn-border: rgba(245, 158, 11, 0.4);
+  --stage-warn-ink: #fcd34d;
+  --shadow-vitrine: 0 24px 64px -16px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-void);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+#root {
+  position: relative;
+  min-height: 100vh;
+  z-index: 1;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(68, 48, 34, 0.05);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(168, 122, 36, 0.35);
+  border-radius: 999px;
+}
+
+.font-serif {
+  font-family: var(--font-serif);
+}
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Dunhuang Vermilion Textured Drawer & Archive Banner */
+.vermilion-linen {
+  background-color: #7d352b;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    radial-gradient(ellipse at 30% 20%, rgba(160, 72, 56, 0.35), transparent 70%);
+  color: #f8efe4;
+}
+
+/* Ultra-Minimal Calm Top Header (Palace Museum / Dunhuang Style) */
+.museum-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 24px;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.brand-emblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #8b3b30, #64261e);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  color: #f5dfb0;
+  font-family: var(--font-serif);
+  font-weight: 900;
+  font-size: 16px;
+  box-shadow: 0 4px 14px rgba(125, 53, 43, 0.25);
+}
+
+.nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: rgba(125, 53, 43, 0.05);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.nav-pill:hover {
+  color: var(--text-primary);
+  background: rgba(125, 53, 43, 0.1);
+  border-color: var(--border-brass);
+}
+
+.nav-pill.active {
+  color: #fff8ee;
+  background: #7d352b;
+  border-color: #7d352b;
+}
+
+/* Primary Vermilion-Gold & Glass Buttons */
+.btn-brass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff8ee;
+  background: linear-gradient(135deg, #8d3d32 0%, #6b2920 100%);
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(125, 53, 43, 0.28);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.btn-brass:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px rgba(125, 53, 43, 0.38);
+  filter: brightness(1.06);
+}
+
+.btn-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-vitrine);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: all 0.18s ease;
+}
+
+.btn-glass:hover {
+  border-color: var(--border-brass);
+  transform: translateY(-1px);
+}
+
+/* Vitrine Panels & Cards */
+.vitrine-panel {
+  background: var(--bg-vitrine);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-vitrine);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.vitrine-card {
+  position: relative;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px -10px rgba(45, 30, 18, 0.12);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.vitrine-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-brass);
+  box-shadow: 0 18px 36px -12px rgba(45, 30, 18, 0.2);
+}
+
+/* Range Slider */
+input[type='range'].lab-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(125, 53, 43, 0.18);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].lab-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #c99738, #7d352b);
+  border: 2px solid #fff8ee;
+  box-shadow: 0 2px 10px rgba(125, 53, 43, 0.45);
+}
+
+.museum-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--border-subtle);
+  background: rgba(125, 53, 43, 0.06);
+  color: var(--text-secondary);
+}
+
+.stamp-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #166534;
+  background: rgba(22, 163, 74, 0.12);
+  border: 1px solid rgba(22, 163, 74, 0.36);
+}
+
+[data-theme='night'] .stamp-seal {
+  color: #6ee7b7;
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.museum-container {
+  width: 100%;
+  max-width: 1260px;
+  margin: 0 auto;
+  padding: 26px 24px 96px;
+}
+
+/* Exhibit 3-Act Tabs */
+.act-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.act-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-vitrine);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+}
+
+.act-tab.active {
+  background: rgba(125, 53, 43, 0.1);
+  border-color: #7d352b;
+  color: var(--text-primary);
+}
+
+.act-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(125, 53, 43, 0.12);
+  color: #7d352b;
+  flex-shrink: 0;
+}
+
+.act-tab.active .act-num {
+  background: #7d352b;
+  color: #fff8ee;
+}
+
+/* Per-Zone Photorealistic Museum Backdrop Layer */
+.gallery-photo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
+  transition: background-image 0.55s ease, opacity 0.55s ease;
+}
+
+.gallery-photo-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(244, 237, 224, 0.84) 0%, rgba(244, 237, 224, 0.92) 100%);
+}
+
+[data-theme='night'] .gallery-photo-veil {
+  background: linear-gradient(180deg, rgba(18, 16, 14, 0.82) 0%, rgba(18, 16, 14, 0.92) 100%);
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+
+.shake-hit {
+  animation: shake 0.36s ease-in-out;
+}
+
+@media (max-width: 820px) {
+  .museum-topbar {
+    padding: 10px 14px;
+  }
+  .museum-container {
+    padding: 18px 14px 96px;
+  }
+  .act-stepper {
+    grid-template-columns: 1fr;
+  }
+}
