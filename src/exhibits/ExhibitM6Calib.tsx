@@ -1,344 +1,425 @@
 ﻿import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Gauge, Heart, RotateCcw, ShieldAlert, Stethoscope } from 'lucide-react';
-import { CalibPreset, evaluateCalibration, generateCalibSamples } from '../engines/calibration';
+import { Award, CheckCircle2, Sparkles, Stethoscope } from 'lucide-react';
+import {
+  CalibPreset,
+  evaluateCalibration,
+  generateCalibSamples,
+} from '../engines/calibration';
+import { useExhibitDepth } from '../components/ExhibitShell';
 import { museumAudio } from '../engines/audio';
 
 interface Props {
   onComplete: () => void;
 }
 
-interface PatientCase {
-  id: string;
-  name: string;
-  age: string;
-  symptom: string;
-  rawConf: number;        // Overconfident raw Softmax
-  calibratedConf: number; // Honest probability after Temperature Scaling (T = 2.3)
-  actuallyMalignant: boolean;
-  note: string;
-}
-
-const PATIENTS: PatientCase[] = [
+const CLINICAL_CASES = [
   {
-    id: 'pt1',
-    name: '陈先生',
-    age: '58岁',
-    symptom: '右肺上叶 8mm 磨玻璃结节，轻度咳嗽两周',
-    rawConf: 95.8,
-    calibratedConf: 61.2,
-    actuallyMalignant: true,
-    note: '原始 Softmax 虚高到 95.8%，校准后真实良性把握仅 61.2%！幸好复查避免了早期漏诊！',
+    id: 'c1',
+    title: '急诊病例 #1 · 肺结节影像分诊',
+    aiClaim: '未校准 AI 报告：96% 概率为良性（原始 Softmax，历史同区间真实良性率仅 62%）',
+    recommendHold: true,
+    explain: '严重过度自信！标称 96% 实则有 38% 漏诊风险，必须拦截交由放射科医生复核。',
   },
   {
-    id: 'pt2',
-    name: '林女士',
-    age: '31岁',
-    symptom: '常规入职体检发现 2mm 钙化点，无任何症状',
-    rawConf: 99.1,
-    calibratedConf: 94.5,
-    actuallyMalignant: false,
-    note: '校准后依然高达 94.5% 良性把握，属于真正的低风险常规案例，可直接放行节省医疗资源！',
+    id: 'c2',
+    title: '急诊病例 #2 · 温度校准后的低危筛查',
+    aiClaim: '已校准 AI（ECE = 1.4%）报告：97.2% 良性（历史验证集 100 例复查吻合率 97%）',
+    recommendHold: false,
+    explain: '经过温度缩放且历史可靠性曲线贴合对角线，可按低危绿色通道归档并常规随访。',
   },
   {
-    id: 'pt3',
-    name: '王大爷',
-    age: '67岁',
-    symptom: '长期吸烟史，肺门影边缘毛刺状增厚',
-    rawConf: 93.4,
-    calibratedConf: 54.0,
-    actuallyMalignant: true,
-    note: 'AI 未校准时居然也喊出 93.4% 良性！开启温度缩放立刻现原形（仅 54%），必须安排病理复查！',
-  },
-  {
-    id: 'pt4',
-    name: '赵同学',
-    age: '22岁',
-    symptom: '感冒痊愈后复拍胸片，双肺纹理清晰',
-    rawConf: 98.7,
-    calibratedConf: 93.8,
-    actuallyMalignant: false,
-    note: '校准前后均高度可信，无需消耗宝贵的加急复查名额。',
-  },
-  {
-    id: 'pt5',
-    name: '周阿姨',
-    age: '54岁',
-    symptom: '跨院便携老旧 X 光机拍摄，阴影边界模糊（分布外样本）',
-    rawConf: 96.2,
-    calibratedConf: 58.6,
-    actuallyMalignant: true,
-    note: '跨设备分布外图片最容易触发深网盲目自信！校准后真实把握暴跌至 58.6%，必须拦截复查！',
+    id: 'c3',
+    title: '急诊病例 #3 · 跨院新设备迁移样本',
+    aiClaim: '未在新设备校准的 AI 报告：94% 正常（分布外漂移，从未做过本地 ECE 验证）',
+    recommendHold: true,
+    explain: '分布外设备漂移会导致校准瞬间崩坏！未在本地验证集重测 ECE 前，高置信数字毫无说服力。',
   },
 ];
 
 export const ExhibitM6Calib: React.FC<Props> = ({ onComplete }) => {
-  const [tab, setTab] = useState<'triage' | 'curve'>('triage');
+  const depth = useExhibitDepth();
 
-  // === Tab 1: ER Triage Calibration Challenge ===
-  const [ptIdx, setPtIdx] = useState(0);
-  const [calibratedOn, setCalibratedOn] = useState(false);
-  const [recheckLeft, setRecheckLeft] = useState(3);
-  const [lives, setLives] = useState(2);
-  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const [done, setDone] = useState<'won' | 'lost' | null>(null);
-
-  const pt = PATIENTS[ptIdx];
-
-  const resetTriage = () => {
-    museumAudio.click();
-    setPtIdx(0);
-    setCalibratedOn(false);
-    setRecheckLeft(3);
-    setLives(2);
-    setFeedback(null);
-    setDone(null);
-  };
-
-  const decide = (action: 'discharge' | 'recheck') => {
-    if (done || feedback) return;
-    if (action === 'recheck' && recheckLeft <= 0) {
-      museumAudio.alert();
-      setFeedback({ ok: false, text: '加急复查名额已用尽！只能选择放行。' });
-      return;
-    }
-
-    const nextRecheck = action === 'recheck' ? recheckLeft - 1 : recheckLeft;
-    setRecheckLeft(nextRecheck);
-
-    if (action === 'discharge' && pt.actuallyMalignant) {
-      museumAudio.alert();
-      const nextLives = lives - 1;
-      setLives(nextLives);
-      setFeedback({ ok: false, text: `🚨 严重漏诊！你轻信了 AI 虚高的 ${pt.rawConf}% 良性报告，放走了高危病人！${pt.note}` });
-      if (nextLives <= 0) setDone('lost');
-    } else if (action === 'recheck' && !pt.actuallyMalignant) {
-      museumAudio.click();
-      setFeedback({ ok: true, text: `⚠️ 虚惊一场（消耗了 1 个宝贵复查名额，剩余 ${nextRecheck} 个）：${pt.note}` });
-    } else {
-      museumAudio.stamp();
-      setFeedback({ ok: true, text: `✅ 分诊精准！${pt.note}` });
-    }
-  };
-
-  const advancePatient = () => {
-    museumAudio.click();
-    if (ptIdx + 1 >= PATIENTS.length) {
-      setDone('won');
-      onComplete();
-    } else {
-      setPtIdx((i) => i + 1);
-      setFeedback(null);
-    }
-  };
-
-  // === Tab 2: Reliability Diagram & ECE Sandbox ===
-  const [preset] = useState<CalibPreset>('overconfident');
+  const [tab, setTab] = useState<'curve' | 'triage'>('curve');
+  const [preset, setPreset] = useState<CalibPreset>('overconfident');
   const [temp, setTemp] = useState<number>(1.0);
-  const samples = useMemo(() => generateCalibSamples(preset, 450), [preset]);
+
+  const [caseIdx, setCaseIdx] = useState<number>(0);
+  const [solved, setSolved] = useState<Record<string, boolean>>({});
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const samples = useMemo(() => generateCalibSamples(preset, 420), [preset]);
   const metrics = useMemo(() => evaluateCalibration(samples, temp, 8), [samples, temp]);
-  const isWellCalibrated = metrics.ece <= 0.045;
+
+  // Global Temperature Optimization Curve T in [0.4, 3.8]
+  const optSweep = useMemo(() => {
+    const pts: { t: number; ece: number }[] = [];
+    let best = { t: 1.0, ece: 999 };
+    for (let i = 0; i <= 34; i++) {
+      const tVal = 0.4 + i * 0.1;
+      const m = evaluateCalibration(samples, tVal, 8);
+      pts.push({ t: tVal, ece: m.ece });
+      if (m.ece < best.ece) best = { t: tVal, ece: m.ece };
+    }
+    return { pts, best };
+  }, [samples]);
+
+  const sweepPath = useMemo(() => {
+    const maxE = Math.max(0.28, ...optSweep.pts.map((p) => p.ece));
+    return optSweep.pts
+      .map((p, i) => {
+        const x = 30 + ((p.t - 0.4) / 3.4) * 370;
+        const y = 162 - (p.ece / maxE) * 136;
+        return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [optSweep]);
+
+  const maxSweepEce = Math.max(0.28, ...optSweep.pts.map((p) => p.ece));
+  const curTempX = 30 + ((Math.max(0.4, Math.min(3.8, temp)) - 0.4) / 3.4) * 370;
+  const curTempY = 162 - (metrics.ece / maxSweepEce) * 136;
+
+  const activeCase = CLINICAL_CASES[caseIdx];
+  const solvedCount = Object.values(solved).filter(Boolean).length;
+
+  const decideClinical = (holdForDoctor: boolean) => {
+    const ok = holdForDoctor === activeCase.recommendHold;
+    if (ok) {
+      museumAudio.stamp();
+      const next = { ...solved, [activeCase.id]: true };
+      setSolved(next);
+      setFeedback(`✓ 决策正确！${activeCase.explain}`);
+      if (Object.values(next).filter(Boolean).length >= CLINICAL_CASES.length) {
+        onComplete();
+      }
+    } else {
+      museumAudio.alert();
+      setFeedback(`✗ 危险决策！${activeCase.explain}`);
+    }
+  };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className={`nav-pill ${tab === 'triage' ? 'active' : ''}`} onClick={() => setTab('triage')}>
-            🏥 急诊分诊对赌（5 位病人实战）
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {/* Hairline Tabs */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 10,
+          paddingBottom: 12,
+          borderBottom: '1px solid rgba(242,213,126,0.2)',
+        }}
+      >
+        <div style={{ display: 'inline-flex', gap: 20 }}>
+          <button
+            type="button"
+            onClick={() => {
+              museumAudio.click();
+              setTab('curve');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              borderBottom: `2px solid ${tab === 'curve' ? '#f2d57e' : 'transparent'}`,
+              padding: '4px 0',
+              color: tab === 'curve' ? '#fde68a' : 'rgba(245,232,212,0.6)',
+              fontSize: 13.2,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            第一步 · 可靠性曲线与温度缩放 ECE 寻优
           </button>
-          <button className={`nav-pill ${tab === 'curve' ? 'active' : ''}`} onClick={() => setTab('curve')}>
-            📊 可靠性校准曲线（ECE 实验室）
+          <button
+            type="button"
+            onClick={() => {
+              museumAudio.click();
+              setTab('triage');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              borderBottom: `2px solid ${tab === 'triage' ? '#34d399' : 'transparent'}`,
+              padding: '4px 0',
+              color: tab === 'triage' ? '#6ee7b7' : 'rgba(245,232,212,0.6)',
+              fontSize: 13.2,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <Stethoscope size={14} /> 第二步 · 3 例高危临床分诊通关（{solvedCount}/3）
           </button>
         </div>
 
-        {tab === 'triage' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '4px 10px', borderRadius: 999, background: 'var(--stage-danger-bg)', border: '1px solid var(--stage-danger-border)' }}>
-              {Array.from({ length: 2 }).map((_, i) => (
-                <Heart key={i} size={13} fill={i < lives ? '#e11d48' : 'transparent'} color={i < lives ? '#e11d48' : '#94a3b8'} />
-              ))}
-            </span>
-            <span className="stamp-seal">
-              复查名额 {recheckLeft}/3 · 病人 {ptIdx + 1}/{PATIENTS.length}
-            </span>
+        {tab === 'curve' && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            {[
+              { id: 'overconfident' as const, label: '过度自信深网' },
+              { id: 'underconfident' as const, label: '过度保守模型' },
+              { id: 'well_calibrated' as const, label: '理想诚实模型' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  museumAudio.click();
+                  setPreset(p.id);
+                  setTemp(1.0);
+                }}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 4,
+                  background: preset === p.id ? 'rgba(242,213,126,0.22)' : 'rgba(255,255,255,0.05)',
+                  border: `1px solid ${preset === p.id ? '#f2d57e' : 'rgba(255,255,255,0.16)'}`,
+                  color: '#fff8ee',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
           </div>
         )}
       </div>
 
-      {tab === 'triage' ? (
-        done ? (
-          <div
-            style={{
-              padding: 24,
-              borderRadius: 16,
-              background: done === 'won' ? 'var(--stage-ok-bg)' : 'var(--stage-danger-bg)',
-              border: `1.5px solid ${done === 'won' ? 'var(--stage-ok-border)' : 'var(--stage-danger-border)'}`,
-              textAlign: 'center',
-            }}
-          >
-            {done === 'won' ? <Award size={38} color="#059669" /> : <ShieldAlert size={38} color="#dc2626" />}
-            <h3 className="font-serif" style={{ margin: '8px 0', fontSize: 22, color: 'var(--stage-ink)' }}>
-              {done === 'won' ? '🎉 急诊零重大失误通关！已自动盖章' : '🚨 医疗事故！轻信未校准 AI 导致多次漏诊'}
-            </h3>
-            <p style={{ margin: '0 0 16px', fontSize: 13.8, color: 'var(--stage-sub)' }}>
-              {done === 'won'
-                ? '你成功用「温度缩放校准」挤掉了 AI 虚高的 95% 水分，把有限的 3 个复查名额精准用在了真正的高危病人身上！'
-                : '提醒：下次记得先点击「开启温度缩放校准 (T=2.3)」，挤掉 AI 虚高的 95% 置信度泡沫再做分诊决策！'}
-            </p>
-            <button className="btn-brass" onClick={resetTriage}>
-              <RotateCcw size={15} /> 重新值班分诊
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
-            {/* Left: Patient Chart & AI Confidence Display */}
-            <div style={{ padding: 18, borderRadius: 14, background: 'var(--stage-panel)', border: '1px solid var(--stage-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 13, fontWeight: 800, color: '#0f766e', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Stethoscope size={16} /> 急诊病例 #{ptIdx + 1} · {pt.name}（{pt.age}）
+      {tab === 'curve' && (
+        <>
+          {/* Dual Publication SVG: Left Reliability Diagram + Right Global Temperature ECE Curve */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 28 }}>
+            {/* Left: Reliability Diagram */}
+            <div>
+              <div className="font-mono" style={{ fontSize: 10.8, color: '#f2d57e', letterSpacing: '0.14em', marginBottom: 6 }}>
+                RELIABILITY DIAGRAM · 标称把握 vs 真实命中率
+              </div>
+              <svg viewBox="0 0 420 190" style={{ width: '100%', height: 'auto', display: 'block' }}>
+                <line x1="30" y1="162" x2="400" y2="20" stroke="rgba(242,213,126,0.55)" strokeDasharray="5 4" strokeWidth="1.5" />
+                {metrics.bins.map((b, i) => {
+                  const bw = 370 / metrics.bins.length;
+                  const bx = 30 + i * bw + 4;
+                  const accH = b.avgAcc * 142;
+                  const confH = b.avgConf * 142;
+                  return (
+                    <g key={b.idx}>
+                      {/* Red overconfidence gap */}
+                      {b.count > 0 && confH > accH && (
+                        <rect
+                          x={bx}
+                          y={162 - confH}
+                          width={bw - 8}
+                          height={confH - accH}
+                          fill="rgba(248,113,113,0.34)"
+                          stroke="rgba(248,113,113,0.65)"
+                          strokeWidth="1"
+                        />
+                      )}
+                      {/* Actual accuracy bar */}
+                      <rect
+                        x={bx}
+                        y={162 - accH}
+                        width={bw - 8}
+                        height={accH}
+                        fill="#0f766e"
+                        opacity={b.count > 0 ? 0.9 : 0.15}
+                      />
+                    </g>
+                  );
+                })}
+                <line x1="30" x2="400" y1="162" y2="162" stroke="rgba(255,248,238,0.3)" />
+                <text x="30" y="180" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">0%</text>
+                <text x="400" y="180" textAnchor="end" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">100% 标称置信度</text>
+              </svg>
+            </div>
+
+            {/* Right: Global Temperature Scaling Optimization Curve */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <span className="font-mono" style={{ fontSize: 10.8, color: '#5eead4', letterSpacing: '0.14em' }}>
+                  TEMPERATURE SCALING SWEEP · 全局 ECE 寻优谷底
                 </span>
                 <button
-                  className={`nav-pill ${calibratedOn ? 'active' : ''}`}
-                  style={{ padding: '4px 10px', fontSize: 11.5 }}
+                  type="button"
                   onClick={() => {
                     museumAudio.chime();
-                    setCalibratedOn((v) => !v);
+                    setTemp(Number(optSweep.best.t.toFixed(1)));
                   }}
-                >
-                  <Gauge size={13} /> {calibratedOn ? '已开启温度缩放校准 (T=2.3)' : '开启温度缩放校准'}
-                </button>
-              </div>
-
-              <div style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--stage-ink)', padding: '10px 12px', borderRadius: 10, background: 'var(--stage-panel-alt)' }}>
-                <strong>影像主诉：</strong> {pt.symptom}
-              </div>
-
-              <div
-                style={{
-                  padding: 16,
-                  borderRadius: 12,
-                  background: calibratedOn && pt.calibratedConf < 70 ? 'var(--stage-danger-bg)' : 'var(--stage-warn-bg)',
-                  border: `1.5px solid ${calibratedOn && pt.calibratedConf < 70 ? 'var(--stage-danger-border)' : 'var(--stage-warn-border)'}`,
-                  textAlign: 'center',
-                }}
-              >
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--stage-sub)' }}>
-                  {calibratedOn ? '温度缩放校准后 · 真实良性概率' : '原始未校准 Softmax · AI 宣称良性把握'}
-                </div>
-                <div
-                  className="font-mono"
                   style={{
-                    fontSize: 34,
-                    fontWeight: 900,
-                    color: calibratedOn && pt.calibratedConf < 70 ? 'var(--stage-danger-ink)' : 'var(--stage-warn-ink)',
-                    marginTop: 4,
+                    background: 'none',
+                    border: '1px solid #34d399',
+                    borderRadius: 4,
+                    padding: '2px 8px',
+                    color: '#6ee7b7',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
                   }}
                 >
-                  {(calibratedOn ? pt.calibratedConf : pt.rawConf).toFixed(1)}%
-                </div>
-                <div style={{ fontSize: 11.5, color: 'var(--stage-sub)', marginTop: 4 }}>
-                  {calibratedOn
-                    ? pt.calibratedConf < 70
-                      ? '⚠️ 水分已挤干！真实把握偏低，高度建议安排人工复查！'
-                      : '✓ 校准后依然保持高置信度，风险极低。'
-                    : '提示：未校准模型习惯虚报 93%+，试着点右上角开启「温度缩放校准」看看真话！'}
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Triage Decision Panel */}
-            <div style={{ padding: 18, borderRadius: 14, background: 'var(--stage-panel)', border: '1px solid var(--stage-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--stage-ink)' }}>
-                值班主任决策（全班仅剩 {recheckLeft} 个加急病理复查名额）：
-              </div>
-
-              <div style={{ display: 'grid', gap: 10 }}>
-                <button
-                  disabled={feedback !== null}
-                  className="btn-glass"
-                  style={{ padding: '12px 14px', justifyContent: 'center', fontWeight: 700 }}
-                  onClick={() => decide('discharge')}
-                >
-                  <CheckCircle2 size={16} color="#059669" /> 相信 AI 良性结论 · 直接放行回家
-                </button>
-                <button
-                  disabled={feedback !== null || recheckLeft <= 0}
-                  className="btn-brass"
-                  style={{ padding: '12px 14px', justifyContent: 'center', opacity: recheckLeft <= 0 ? 0.45 : 1 }}
-                  onClick={() => decide('recheck')}
-                >
-                  🔬 拦截并消耗 1 个名额 · 安排医生病理复查
+                  一键跳转最优 T*={optSweep.best.t.toFixed(1)}
                 </button>
               </div>
-
-              {feedback && (
-                <div
-                  style={{
-                    marginTop: 4,
-                    padding: 13,
-                    borderRadius: 12,
-                    background: feedback.ok ? 'var(--stage-ok-bg)' : 'var(--stage-danger-bg)',
-                    border: `1px solid ${feedback.ok ? 'var(--stage-ok-border)' : 'var(--stage-danger-border)'}`,
-                    fontSize: 13.2,
-                    lineHeight: 1.6,
-                    color: 'var(--stage-ink)',
-                  }}
-                >
-                  {feedback.text}
-                  <div style={{ marginTop: 10 }}>
-                    <button className="btn-brass" style={{ padding: '8px 16px', fontSize: 13 }} onClick={advancePatient}>
-                      {ptIdx + 1 >= PATIENTS.length ? '查看值班总评 →' : '接诊下一位病人 →'}
-                    </button>
-                  </div>
-                </div>
-              )}
+              <svg viewBox="0 0 420 190" style={{ width: '100%', height: 'auto', display: 'block' }}>
+                <path d={sweepPath} fill="none" stroke="#34d399" strokeWidth="2.5" />
+                <line x1={curTempX} x2={curTempX} y1="20" y2="162" stroke="#f2d57e" strokeDasharray="3 3" />
+                <circle cx={curTempX} cy={curTempY} r="5.5" fill="#f2d57e" />
+                <line x1="30" x2="400" y1="162" y2="162" stroke="rgba(255,248,238,0.3)" />
+                <text x="30" y="180" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">T=0.4</text>
+                <text x="400" y="180" textAnchor="end" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">T=3.8</text>
+              </svg>
             </div>
           </div>
-        )
-      ) : (
-        /* Tab 2: Reliability Diagram & ECE Lab */
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 18 }}>
-          <div style={{ padding: 14, borderRadius: 14, background: 'var(--stage-canvas)', border: '1px solid var(--stage-border)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 12, color: '#e2e8f0' }}>
-              <span>可靠性校准曲线（越贴近金色虚线越诚实）</span>
-              <strong className="font-mono" style={{ color: isWellCalibrated ? '#34d399' : '#f87171' }}>
-                ECE = {(metrics.ece * 100).toFixed(1)}%
-              </strong>
+
+          {/* Inline Metrics + Temperature Slider */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 14 }}>
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: 8 }}>
+              <div style={{ fontSize: 11, color: 'rgba(245,232,212,0.62)' }}>期望校准误差 ECE</div>
+              <div className="font-mono" style={{ fontSize: 22, fontWeight: 900, color: metrics.ece > 0.08 ? '#f87171' : '#34d399' }}>
+                {(metrics.ece * 100).toFixed(2)}%
+              </div>
             </div>
-            <svg viewBox="0 0 460 280" style={{ width: '100%', height: 'auto', display: 'block' }}>
-              <line x1="46" y1="245" x2="420" y2="25" stroke="#f2d57e" strokeWidth="2" strokeDasharray="6 5" />
-              {metrics.bins.map((b) => {
-                if (b.count === 0) return null;
-                const bw = 374 / 8;
-                const x = 46 + b.idx * bw + 4;
-                const w = Math.max(8, bw - 8);
-                const accH = b.avgAcc * 220;
-                return (
-                  <rect key={b.idx} x={x} y={245 - accH} width={w} height={accH} rx="4" fill="rgba(45, 212, 191, 0.7)" stroke="#2dd4bf" />
-                );
-              })}
-            </svg>
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: 8 }}>
+              <div style={{ fontSize: 11, color: 'rgba(245,232,212,0.62)' }}>分类准确率 Accuracy（恒定不变！）</div>
+              <div className="font-mono" style={{ fontSize: 22, fontWeight: 900, color: '#fde68a' }}>
+                {(metrics.accuracy * 100).toFixed(1)}%
+              </div>
+            </div>
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: 8 }}>
+              <div style={{ fontSize: 11, color: 'rgba(245,232,212,0.62)' }}>平均标称置信度</div>
+              <div className="font-mono" style={{ fontSize: 22, fontWeight: 900, color: '#fff8ee' }}>
+                {(metrics.avgConf * 100).toFixed(1)}%
+              </div>
+            </div>
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: 8 }}>
+              <div style={{ fontSize: 11, color: 'rgba(245,232,212,0.62)' }}>Brier 评分</div>
+              <div className="font-mono" style={{ fontSize: 22, fontWeight: 900, color: '#5eead4' }}>
+                {metrics.brier.toFixed(3)}
+              </div>
+            </div>
           </div>
-          <div style={{ padding: 16, borderRadius: 14, background: 'var(--stage-panel)', border: '1px solid var(--stage-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <label style={{ fontSize: 13, color: 'var(--stage-ink)' }}>
-              手动调节温度缩放因子 T = <strong className="font-mono">{temp.toFixed(2)}</strong>
+
+          <div style={{ paddingTop: 14, borderTop: '1px solid rgba(242,213,126,0.2)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 13 }}>
+              <span style={{ color: '#fde68a', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                事后温度缩放阀 Temperature T = {temp.toFixed(1)}
+              </span>
               <input
                 type="range"
-                min={0.5}
-                max={3.2}
-                step={0.05}
+                min={0.4}
+                max={3.8}
+                step={0.1}
                 value={temp}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setTemp(v);
-                  if (evaluateCalibration(samples, v, 8).ece <= 0.045) onComplete();
-                }}
-                style={{ width: '100%', accentColor: '#0f766e', marginTop: 8 }}
+                onChange={(e) => setTemp(Number(e.target.value))}
+                style={{ flex: 1, accentColor: '#34d399' }}
               />
             </label>
-            <div style={{ fontSize: 13, color: 'var(--stage-sub)', lineHeight: 1.65 }}>
-              当前模型分类准确率保持 <strong>{(metrics.accuracy * 100).toFixed(1)}%</strong> 不变，但调大 T 可显著压缩虚高置信度误差（把 ECE 压至 4.5% 以下即达标）。
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, fontSize: 12.5, color: 'rgba(245,232,212,0.78)' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={14} color="#f2d57e" />
+                {depth === 'researcher'
+                  ? '单参数缩放 p̂ = σ(z / T) 严格保序，故分类准确率 0% 损失，同时把 ECE 压至理论极小值。'
+                  : '把温度 T 调到 2.5 左右，红色“吹牛缺口”立刻消失，而且 AI 的诊断准确率一分没掉！'}
+              </span>
+              <button
+                type="button"
+                className="btn-brass"
+                style={{ padding: '7px 16px', fontSize: 12.5 }}
+                onClick={() => {
+                  museumAudio.chime();
+                  setTab('triage');
+                }}
+              >
+                去第二步：3 例临床急诊分诊通关 →
+              </button>
             </div>
           </div>
+        </>
+      )}
+
+      {tab === 'triage' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {CLINICAL_CASES.map((c, idx) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  museumAudio.click();
+                  setCaseIdx(idx);
+                  setFeedback(null);
+                }}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 4,
+                  background: caseIdx === idx ? '#7d352b' : 'rgba(255,255,255,0.06)',
+                  border: `1px solid ${solved[c.id] ? '#34d399' : caseIdx === idx ? '#f2d57e' : 'rgba(255,255,255,0.16)'}`,
+                  color: '#fff8ee',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {solved[c.id] ? '✓ ' : ''}病例 {idx + 1}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ padding: '18px 20px', background: 'rgba(255,255,255,0.04)', borderLeft: '3px solid #f2d57e' }}>
+            <h3 className="font-serif" style={{ margin: '0 0 8px', fontSize: 19, color: '#fff8ee' }}>
+              {activeCase.title}
+            </h3>
+            <div style={{ fontSize: 14, color: '#fde68a', lineHeight: 1.7 }}>{activeCase.aiClaim}</div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <button
+              type="button"
+              onClick={() => decideClinical(true)}
+              style={{
+                padding: '12px 16px',
+                borderRadius: 6,
+                background: 'rgba(248,113,113,0.16)',
+                border: '1px solid #f87171',
+                color: '#fecaca',
+                fontSize: 13.5,
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              🛑 拒绝自动放行 · 强制转交人类医生复核
+            </button>
+            <button
+              type="button"
+              onClick={() => decideClinical(false)}
+              style={{
+                padding: '12px 16px',
+                borderRadius: 6,
+                background: 'rgba(52,211,153,0.16)',
+                border: '1px solid #34d399',
+                color: '#a7f3d0',
+                fontSize: 13.5,
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              ✅ 采信已校准结果 · 绿色通道常规随访
+            </button>
+          </div>
+
+          {feedback && (
+            <div style={{ padding: '11px 14px', borderLeft: `3px solid ${feedback.startsWith('✓') ? '#34d399' : '#f87171'}`, background: 'rgba(255,255,255,0.06)', fontSize: 13 }}>
+              {feedback}
+            </div>
+          )}
+
+          {solvedCount >= 3 && (
+            <div style={{ color: '#6ee7b7', fontSize: 13, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Award size={16} /> <CheckCircle2 size={15} /> 3 例临床急诊决策全部通过！第二展间已为您解锁！
+            </div>
+          )}
         </div>
       )}
     </div>

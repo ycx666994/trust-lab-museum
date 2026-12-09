@@ -1,231 +1,184 @@
 ﻿import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Compass, RotateCcw, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Award, CheckCircle2, Sparkles } from 'lucide-react';
+import { useExhibitDepth } from '../components/ExhibitShell';
 import { museumAudio } from '../engines/audio';
 
 interface Props {
   onComplete: () => void;
 }
 
-const TOTAL_STEPS = 16;
-
 export const ExhibitM2Horizon: React.FC<Props> = ({ onComplete }) => {
-  const [tab, setTab] = useState<'planner' | 'calc'>('planner');
+  const depth = useExhibitDepth();
 
-  // === Tab 1: Checkpoint Slicing Mission ===
-  // Goal: Slice a 16-step reasoning chain so EVERY segment length <= lStar (4), using <= 3 checkpoints!
-  const lStar = 4;
-  const maxCheckpoints = 3;
-  const [checkpoints, setCheckpoints] = useState<Set<number>>(new Set());
+  const [cutLength, setCutLength] = useState<number>(12); // 1..24
+  const [retention, setRetention] = useState<number>(0.88); // 0.70..0.98
+  const [budget, setBudget] = useState<number>(4000); // sample evidence budget
+  const [solved, setSolved] = useState<boolean>(false);
 
-  const toggleCheckpoint = (step: number) => {
-    if (step >= TOTAL_STEPS) return;
-    museumAudio.click();
-    setCheckpoints((prev) => {
-      const next = new Set(prev);
-      if (next.has(step)) {
-        next.delete(step);
-      } else if (next.size < maxCheckpoints) {
-        next.add(step);
-      } else {
-        museumAudio.alert();
-        return prev;
-      }
-      // Check if all segments are <= lStar
-      const sorted = [...next].sort((a, b) => a - b);
-      let prevEnd = 0;
-      let ok = true;
-      for (const cp of [...sorted, TOTAL_STEPS]) {
-        if (cp - prevEnd > lStar) ok = false;
-        prevEnd = cp;
-      }
-      if (ok) {
-        museumAudio.stamp();
-        onComplete();
-      }
-      return next;
-    });
-  };
-
-  const segments = useMemo(() => {
-    const sorted = [...checkpoints].sort((a, b) => a - b);
-    const out: { start: number; end: number; len: number; safe: boolean }[] = [];
-    let prev = 0;
-    for (const cp of [...sorted, TOTAL_STEPS]) {
-      out.push({ start: prev + 1, end: cp, len: cp - prev, safe: cp - prev <= lStar });
-      prev = cp;
-    }
-    return out;
-  }, [checkpoints]);
-
-  const allSafe = segments.every((s) => s.safe);
-
-  // === Tab 2: Quantitative 3-Horizon Calculator ===
-  const [cutLen, setCutLen] = useState(6);
-  const [rho, setRho] = useState(0.85);
-  const [dataExp, setDataExp] = useState(12);
   const calc = useMemo(() => {
-    const N = Math.pow(2, dataExp);
-    const lnInvRho = Math.log(1 / Math.max(0.1, Math.min(0.99, rho)));
-    const lEvidence = Math.max(1, Math.floor(Math.log(N) / (2 * lnInvRho)));
-    const lWrite = 10;
-    const lFloor = Math.max(1, Math.floor(Math.log(1 / 0.08) / lnInvRho));
-    const star = Math.min(lEvidence, lWrite, lFloor);
-    return { lEvidence, lWrite, lFloor, star, certified: cutLen <= star, cost: Math.ceil(Math.pow(rho, -2 * cutLen)) };
-  }, [cutLen, rho, dataExp]);
+    const rho = Math.max(0.5, Math.min(0.99, retention));
+    const signal = Math.pow(rho, cutLength);
+    // Three certification walls (evidence wall, write-budget wall, noise-floor wall)
+    const lEvidence = Math.max(2, Math.floor(Math.log(Math.max(10, budget) / 12) / (2 * Math.abs(Math.log(rho)))));
+    const lWrite = 14;
+    const lNoise = Math.max(2, Math.floor(Math.log(0.18) / Math.log(rho)));
+    const lStar = Math.min(lEvidence, lWrite, lNoise);
+    const certified = cutLength <= lStar;
+    const bottleneck =
+      lStar === lEvidence ? '证据代价墙 Θ(ρ⁻²ℓ)' : lStar === lWrite ? '写入预算墙 W' : '信道噪声地板 σ';
+
+    const curvePts: { l: number; sig: number }[] = [];
+    for (let l = 0; l <= 24; l++) {
+      curvePts.push({ l, sig: Math.pow(rho, l) });
+    }
+    return { signal, lEvidence, lWrite, lNoise, lStar, certified, bottleneck, curvePts };
+  }, [cutLength, retention, budget]);
+
+  const xToPx = (l: number) => 34 + (l / 24) * 440;
+  const yToPx = (s: number) => 180 - s * 155;
+  const beamPath = calc.curvePts
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xToPx(p.l).toFixed(1)} ${yToPx(p.sig).toFixed(1)}`)
+    .join(' ');
+
+  // Pass condition: split the 18-step industrial chain so cutLength <= lStar AND signal >= 0.45
+  const canPass = calc.certified && calc.signal >= 0.45 && cutLength <= 8;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className={`nav-pill ${tab === 'planner' ? 'active' : ''}`} onClick={() => setTab('planner')}>
-            📡 推理链检查点切分挑战
-          </button>
-          <button className={`nav-pill ${tab === 'calc' ? 'active' : ''}`} onClick={() => setTab('calc')}>
-            📐 三条地平线定量计算台
-          </button>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) minmax(260px, 0.85fr)', gap: 28, alignItems: 'center' }}>
+        {/* Left: Crisp Publication SVG 3-Wall Certification Horizon Beam */}
+        <div>
+          <div className="font-mono" style={{ fontSize: 10.8, color: '#38bdf8', letterSpacing: '0.14em', marginBottom: 6 }}>
+            CERTIFICATION HORIZON · 三墙取小边界 ℓ* = {calc.lStar} 步
+          </div>
+          <svg viewBox="0 0 500 205" style={{ width: '100%', height: 'auto', display: 'block' }}>
+            {/* Safe certified zone vs Uncertifiable dark zone */}
+            <rect x="34" y="20" width={Math.max(0, xToPx(Math.min(24, calc.lStar)) - 34)} height="160" fill="rgba(52,211,153,0.1)" />
+            <rect x={xToPx(Math.min(24, calc.lStar))} y="20" width={Math.max(0, 474 - xToPx(Math.min(24, calc.lStar)))} height="160" fill="rgba(248,113,113,0.1)" />
+
+            {/* Horizon Wall ℓ* */}
+            <line
+              x1={xToPx(Math.min(24, calc.lStar))}
+              x2={xToPx(Math.min(24, calc.lStar))}
+              y1="20"
+              y2="180"
+              stroke="#f87171"
+              strokeWidth="2.2"
+              strokeDasharray="5 4"
+            />
+            <text x={xToPx(Math.min(24, calc.lStar)) + 6} y="34" fill="#fca5a5" fontSize="10.5" fontWeight="800">
+              地平线 ℓ*={calc.lStar}（{calc.bottleneck}）
+            </text>
+
+            {/* Signal Decay Curve ρ^ℓ */}
+            <path d={beamPath} fill="none" stroke="#38bdf8" strokeWidth="2.8" />
+
+            {/* Current Operating Cut Length ℓ */}
+            <line x1={xToPx(cutLength)} x2={xToPx(cutLength)} y1="20" y2="180" stroke="#f2d57e" strokeWidth="1.5" />
+            <circle cx={xToPx(cutLength)} cy={yToPx(calc.signal)} r="5.5" fill={calc.certified ? '#34d399' : '#f87171'} />
+
+            <line x1="34" x2="474" y1="180" y2="180" stroke="rgba(255,248,238,0.3)" />
+            {[0, 6, 12, 18, 24].map((v) => (
+              <text key={v} x={xToPx(v)} y="196" textAnchor="middle" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">
+                ℓ={v}
+              </text>
+            ))}
+          </svg>
         </div>
 
-        {tab === 'planner' && (
-          <button className="nav-pill" onClick={() => setCheckpoints(new Set())}>
-            <RotateCcw size={13} /> 清空检查点
-          </button>
-        )}
-      </div>
-
-      {tab === 'planner' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div
-            style={{
-              padding: '12px 16px',
-              borderRadius: 12,
-              background: allSafe ? 'var(--stage-ok-bg)' : 'var(--stage-warn-bg)',
-              border: `1px solid ${allSafe ? 'var(--stage-ok-border)' : 'var(--stage-warn-border)'}`,
-              fontSize: 13.4,
-              color: 'var(--stage-ink)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 10,
-            }}
-          >
-            <span>
-              {allSafe ? (
-                <strong style={{ color: 'var(--stage-ok-ink)' }}>
-                  <Award size={15} style={{ verticalAlign: -3, marginRight: 5 }} />
-                  完美切分！全部 4 段子链均被锁死在认证地平线 ℓ* = 4 以内，全链路可验证通过！已自动盖章！
-                </strong>
-              ) : (
-                <>
-                  <strong>任务目标：</strong>当前 16 步推理任务远超认证地平线 <strong>ℓ* = {lStar}</strong>！你最多只有 <strong>{maxCheckpoints} 个确定性检查点</strong>（已用 {checkpoints.size}/{maxCheckpoints}），点击下方步骤节点放置检查点，让<strong>每一段长度都不超过 {lStar} 步</strong>！
-                </>
-              )}
-            </span>
-          </div>
-
-          {/* 16-Step Clickable Chain */}
-          <div style={{ padding: 18, borderRadius: 14, background: 'var(--stage-panel)', border: '1px solid var(--stage-border)' }}>
-            <div style={{ fontSize: 12, color: 'var(--stage-sub)', marginBottom: 10 }}>
-              点击第 1–15 步任意节点插入/移除「🛡️ 确定性检查点」：
+        {/* Right: Telemetry & Industrial Split Mission */}
+        <div style={{ borderLeft: '1px solid rgba(255,255,255,0.14)', paddingLeft: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: 8 }}>
+              <div style={{ fontSize: 11, color: 'rgba(245,232,212,0.62)' }}>末端剩余信号 ρ^ℓ</div>
+              <div className="font-mono" style={{ fontSize: 22, fontWeight: 900, color: calc.signal >= 0.45 ? '#34d399' : '#f87171' }}>
+                {(calc.signal * 100).toFixed(1)}%
+              </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))', gap: 6 }}>
-              {Array.from({ length: TOTAL_STEPS }).map((_, idx) => {
-                const step = idx + 1;
-                const isCp = checkpoints.has(step);
-                const seg = segments.find((s) => step >= s.start && step <= s.end);
-                const safe = seg ? seg.safe : false;
-                return (
-                  <button
-                    key={step}
-                    onClick={() => toggleCheckpoint(step)}
-                    disabled={step === TOTAL_STEPS}
-                    style={{
-                      padding: '10px 4px',
-                      borderRadius: 10,
-                      cursor: step === TOTAL_STEPS ? 'default' : 'pointer',
-                      background: isCp ? '#7d352b' : safe ? 'var(--stage-ok-bg)' : 'var(--stage-danger-bg)',
-                      border: `1.5px solid ${isCp ? '#f2d57e' : safe ? 'var(--stage-ok-border)' : 'var(--stage-danger-border)'}`,
-                      color: isCp ? '#fff8ee' : 'var(--stage-ink)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 3,
-                    }}
-                  >
-                    <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 800 }}>S{step}</span>
-                    <span style={{ fontSize: 10 }}>{isCp ? '🛡️截断' : step === TOTAL_STEPS ? '🏁终点' : safe ? '✓安全' : '⚠超限'}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Segment Status Chips */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-              {segments.map((s, i) => (
-                <span
-                  key={i}
-                  className="font-mono"
-                  style={{
-                    fontSize: 12,
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    background: s.safe ? 'var(--stage-ok-bg)' : 'var(--stage-danger-bg)',
-                    color: s.safe ? 'var(--stage-ok-ink)' : 'var(--stage-danger-ink)',
-                    border: `1px solid ${s.safe ? 'var(--stage-ok-border)' : 'var(--stage-danger-border)'}`,
-                    fontWeight: 700,
-                  }}
-                >
-                  段{i + 1} (S{s.start}–S{s.end})：长度 {s.len} {s.safe ? '≤ 4 ✓' : '> 4 ✗'}
-                </span>
-              ))}
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: 8 }}>
+              <div style={{ fontSize: 11, color: 'rgba(245,232,212,0.62)' }}>认证状态</div>
+              <div className="font-mono" style={{ fontSize: 18, fontWeight: 900, color: calc.certified ? '#34d399' : '#f87171' }}>
+                {calc.certified ? 'CERTIFIED ✓' : '超出地平线 ✗'}
+              </div>
             </div>
           </div>
-        </div>
-      ) : (
-        /* Quantitative 3-Horizon Calculator */
-        <div style={{ padding: 18, borderRadius: 14, background: 'var(--stage-panel)', border: '1px solid var(--stage-border)', display: 'grid', gap: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--stage-ink)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Compass size={16} color="#0369a1" /> 三条地平线取最小：ℓ* = min({calc.lEvidence}, {calc.lWrite}, {calc.lFloor}) = {calc.star}
-            </span>
-            <span
+
+          <div className="font-mono" style={{ fontSize: 11.5, color: 'rgba(245,232,212,0.75)', lineHeight: 1.7 }}>
+            <div>① 证据代价墙 ℓ_evid = {calc.lEvidence} 步</div>
+            <div>② 状态写入墙 ℓ_write = {calc.lWrite} 步</div>
+            <div>③ 通道噪声墙 ℓ_noise = {calc.lNoise} 步</div>
+            <div style={{ color: '#fde68a', fontWeight: 800 }}>最短木板 ℓ* = min 三墙 = {calc.lStar} 步</div>
+          </div>
+
+          <div style={{ paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+            <div style={{ fontSize: 12.2, color: 'rgba(245,232,212,0.78)', marginBottom: 10, lineHeight: 1.6 }}>
+              🎯 <strong>工业拆解任务：</strong>将超长推理切口 ℓ 拆短至 ≤ 8 步，使其落在可认证半径 ℓ* 以内且末端信号 ≥ 45%！
+            </div>
+            <button
+              type="button"
+              disabled={!canPass}
+              onClick={() => {
+                museumAudio.stamp();
+                setSolved(true);
+                onComplete();
+              }}
               style={{
+                width: '100%',
+                padding: '9px 14px',
+                borderRadius: 4,
+                background: canPass ? '#059669' : 'rgba(255,255,255,0.1)',
+                border: 'none',
+                color: '#fff',
+                fontSize: 12.8,
+                fontWeight: 800,
+                cursor: canPass ? 'pointer' : 'not-allowed',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 5,
-                padding: '4px 12px',
-                borderRadius: 999,
-                fontSize: 12.5,
-                fontWeight: 700,
-                background: calc.certified ? 'var(--stage-ok-bg)' : 'var(--stage-danger-bg)',
-                color: calc.certified ? 'var(--stage-ok-ink)' : 'var(--stage-danger-ink)',
+                justifyContent: 'center',
+                gap: 6,
               }}
             >
-              {calc.certified ? <ShieldCheck size={15} /> : <ShieldOff size={15} />}
-              {calc.certified ? `认证有效（ℓ=${cutLen} ≤ ℓ*=${calc.star}）` : `超出地平线（需证据量 ≈ ${calc.cost.toLocaleString()}）`}
-            </span>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-            <label style={{ fontSize: 12.5, color: 'var(--stage-ink)' }}>
-              切口长度 ℓ = <strong>{cutLen}</strong>
-              <input type="range" min={1} max={16} value={cutLen} onChange={(e) => { setCutLen(Number(e.target.value)); onComplete(); }} style={{ width: '100%', accentColor: '#7d352b' }} />
-            </label>
-            <label style={{ fontSize: 12.5, color: 'var(--stage-ink)' }}>
-              单步保留率 ρ = <strong>{rho.toFixed(2)}</strong>
-              <input type="range" min={0.65} max={0.96} step={0.01} value={rho} onChange={(e) => setRho(Number(e.target.value))} style={{ width: '100%', accentColor: '#0369a1' }} />
-            </label>
-            <label style={{ fontSize: 12.5, color: 'var(--stage-ink)' }}>
-              测试样本量 N = <strong>2^{dataExp}</strong>
-              <input type="range" min={8} max={18} value={dataExp} onChange={(e) => setDataExp(Number(e.target.value))} style={{ width: '100%', accentColor: '#059669' }} />
-            </label>
-          </div>
-
-          <div style={{ fontSize: 12.5, color: 'var(--stage-sub)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <CheckCircle2 size={14} color="#059669" /> 提示：进入下方「地下认证地平线工作台」可体验完整 9 切面自主科研仪表盘！
+              {solved ? <><CheckCircle2 size={15} /> 已盖章解锁第二展间</> : <><Award size={15} /> 提交安全拆解方案并盖章</>}
+            </button>
           </div>
         </div>
-      )}
+      </div>
+
+      {/* Sliders */}
+      <div style={{ paddingTop: 16, borderTop: '1px solid rgba(242,213,126,0.2)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 20, fontSize: 12.5 }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ color: '#fde68a', fontWeight: 700 }}>推理切口长度 ℓ</span>
+            <span className="font-mono" style={{ fontWeight: 800 }}>{cutLength} 步</span>
+          </div>
+          <input type="range" min={1} max={24} value={cutLength} onChange={(e) => setCutLength(Number(e.target.value))} style={{ width: '100%', accentColor: '#f2d57e' }} />
+        </label>
+
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ color: '#6ee7b7', fontWeight: 700 }}>单步信息保留率 ρ</span>
+            <span className="font-mono" style={{ fontWeight: 800 }}>{(retention * 100).toFixed(0)}%</span>
+          </div>
+          <input type="range" min={0.72} max={0.97} step={0.01} value={retention} onChange={(e) => setRetention(Number(e.target.value))} style={{ width: '100%', accentColor: '#34d399' }} />
+        </label>
+
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ color: '#93c5fd', fontWeight: 700 }}>审计样本预算 N</span>
+            <span className="font-mono" style={{ fontWeight: 800 }}>{budget}</span>
+          </div>
+          <input type="range" min={200} max={20000} step={200} value={budget} onChange={(e) => setBudget(Number(e.target.value))} style={{ width: '100%', accentColor: '#38bdf8' }} />
+        </label>
+      </div>
+
+      <div style={{ fontSize: 12.4, color: 'rgba(245,232,212,0.74)', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <Sparkles size={14} color="#38bdf8" />
+        <span>
+          {depth === 'researcher'
+            ? '认证样本复杂度随切口长度呈 Θ(ρ⁻²ℓ) 指数级爆炸；完整九维相图请点击右上角直达地下「认证地平线」自主科研工作台。'
+            : '大白话：就像传话游戏，每传一人听错 10%，传 12 个人后原话就面目全非——把长流程拆成短步骤加人工检查点才是正解！'}
+        </span>
+      </div>
     </div>
   );
 };

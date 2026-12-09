@@ -1,321 +1,285 @@
 ﻿import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Crosshair, RefreshCw, ShieldCheck, Zap } from 'lucide-react';
-import { TLADV, computeFgsmAttack } from '../engines/advNet';
+import { Award, CheckCircle2, Crosshair, RotateCcw, Zap } from 'lucide-react';
+import { computeFgsmAttack, computePgdAttack, TLADV } from '../engines/advNet';
+import { useExhibitDepth } from '../components/ExhibitShell';
 import { museumAudio } from '../engines/audio';
 
 interface Props {
   onComplete: () => void;
 }
 
-const DigitCanvas: React.FC<{
-  pixels: number[];
-  mode?: 'gray' | 'noise';
-  title: string;
-  subtitle: string;
-  onCellClick?: (idx: number) => void;
-  editable?: boolean;
-}> = ({ pixels, mode = 'gray', title, subtitle, onCellClick, editable }) => (
+const DigitGrid: React.FC<{ pixels: number[]; title: string; subtitle: string; mode?: 'gray' | 'signed' }> = ({
+  pixels,
+  title,
+  subtitle,
+  mode = 'gray',
+}) => (
   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-    <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--stage-ink)' }}>{title}</div>
+    <div style={{ fontSize: 12, fontWeight: 700, color: '#fff8ee' }}>{title}</div>
     <div
       style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(8, 1fr)',
-        width: 152,
-        height: 152,
-        padding: 4,
-        borderRadius: 10,
-        background: '#0b0e14',
-        border: `1.5px solid ${editable ? '#d97706' : 'rgba(255,255,255,0.14)'}`,
-        gap: 1.5,
+        width: 128,
+        height: 128,
+        border: '1px solid rgba(242,213,126,0.35)',
+        background: '#090705',
       }}
     >
-      {pixels.map((v, idx) => {
+      {pixels.map((v, i) => {
         let bg = '#000';
         if (mode === 'gray') {
-          const g = Math.round(Math.max(0, Math.min(1, v)) * 255);
-          bg = `rgb(${g}, ${g}, ${g})`;
+          const c = Math.round(Math.max(0, Math.min(1, v)) * 255);
+          bg = `rgb(${c}, ${Math.round(c * 0.96)}, ${Math.round(c * 0.88)})`;
         } else {
-          if (v > 0.001) bg = `rgba(251, 146, 60, ${Math.min(1, 0.35 + Math.abs(v) * 1.4)})`;
-          else if (v < -0.001) bg = `rgba(56, 189, 248, ${Math.min(1, 0.35 + Math.abs(v) * 1.4)})`;
-          else bg = '#121826';
+          const mag = Math.min(1, Math.abs(v) * 4.5);
+          bg = v > 0 ? `rgba(248, 113, 113, ${mag})` : `rgba(56, 189, 248, ${mag})`;
         }
-        return (
-          <div
-            key={idx}
-            onClick={() => onCellClick?.(idx)}
-            style={{
-              background: bg,
-              borderRadius: 2,
-              cursor: onCellClick ? 'pointer' : 'default',
-            }}
-          />
-        );
+        return <div key={i} style={{ background: bg }} />;
       })}
     </div>
-    <div className="font-mono" style={{ fontSize: 11.5, color: 'var(--stage-sub)' }}>
-      {subtitle}
-    </div>
+    <div className="font-mono" style={{ fontSize: 11, color: 'rgba(245,232,212,0.72)' }}>{subtitle}</div>
   </div>
 );
 
 export const ExhibitM7Adv: React.FC<Props> = ({ onComplete }) => {
-  const [mission, setMission] = useState<1 | 2>(1);
-  const [sampleIdx, setSampleIdx] = useState<number>(15); // Digit 3
-  const [eps, setEps] = useState<number>(0.0);
-  const [customPixels, setCustomPixels] = useState<number[] | null>(null);
-  const [editsUsed, setEditsUsed] = useState(0);
-  const [advDefense, setAdvDefense] = useState(false);
-  const [cleared, setCleared] = useState<Set<number>>(new Set());
+  const depth = useExhibitDepth();
 
-  const sample = TLADV.samples[sampleIdx] || TLADV.samples[0];
-  const basePixels = customPixels || sample.x;
-  const trueLabel = sample.y;
+  const [sampleIdx, setSampleIdx] = useState<number>(3);
+  const [attackMode, setAttackMode] = useState<'fgsm' | 'pgd' | 'targeted'>('fgsm');
+  const [targetDigit, setTargetDigit] = useState<number>(8);
+  const [eps, setEps] = useState<number>(0.18);
+  const [solved, setSolved] = useState<boolean>(false);
 
-  // When adversarial training defense is ON, effective perturbation sensitivity is halved
-  const effectiveEps = advDefense ? eps * 0.38 : eps;
-  const result = useMemo(
-    () => computeFgsmAttack(basePixels, trueLabel, mission === 1 ? effectiveEps : 0),
-    [basePixels, trueLabel, effectiveEps, mission]
-  );
+  const sample = TLADV.samples[sampleIdx % TLADV.samples.length];
 
-  const isFooled = result.adv.pred !== trueLabel;
-  const stealthWin = mission === 1 && isFooled && eps <= 0.22 && !advDefense;
-  const manualWin = mission === 2 && isFooled && editsUsed > 0 && editsUsed <= 4;
-
-  const markClear = (m: number) => {
-    setCleared((prev) => {
-      if (prev.has(m)) return prev;
-      const next = new Set(prev);
-      next.add(m);
-      museumAudio.stamp();
-      onComplete();
-      return next;
-    });
-  };
-
-  const handleEpsChange = (v: number) => {
-    setEps(v);
-    const check = computeFgsmAttack(basePixels, trueLabel, advDefense ? v * 0.38 : v);
-    if (check.adv.pred !== trueLabel && v <= 0.22 && !advDefense) {
-      markClear(1);
+  const result = useMemo(() => {
+    if (attackMode === 'fgsm') {
+      return computeFgsmAttack(sample.x, sample.y, eps);
     }
-  };
-
-  const togglePixel = (idx: number) => {
-    if (mission !== 2) return;
-    if (editsUsed >= 4) {
-      museumAudio.alert();
-      return;
+    if (attackMode === 'pgd') {
+      return computePgdAttack(sample.x, sample.y, eps, 5);
     }
-    museumAudio.click();
-    const arr = [...basePixels];
-    arr[idx] = arr[idx] > 0.5 ? 0 : 0.95;
-    setCustomPixels(arr);
-    const nextEdits = editsUsed + 1;
-    setEditsUsed(nextEdits);
-    const check = computeFgsmAttack(arr, trueLabel, 0);
-    if (check.adv.pred !== trueLabel) {
-      markClear(2);
-    }
-  };
+    return computePgdAttack(sample.x, sample.y, eps, 6, targetDigit);
+  }, [sample, attackMode, eps, targetDigit]);
 
-  const switchMission = (m: 1 | 2) => {
-    museumAudio.click();
-    setMission(m);
-    setSampleIdx(m === 1 ? 15 : 40); // Digit 3 for M1, Digit 8 for M2
-    setCustomPixels(null);
-    setEditsUsed(0);
-    setEps(0);
-    setAdvDefense(false);
+  const fooled = result.adv.pred !== sample.y;
+  const targetedHit = attackMode === 'targeted' ? result.adv.pred === targetDigit : fooled;
+  const stealthPass = fooled && eps <= 0.25;
+
+  const handleClaimStamp = () => {
+    if (!stealthPass) return;
+    museumAudio.stamp();
+    setSolved(true);
+    onComplete();
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Mission Selector */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className={`nav-pill ${mission === 1 ? 'active' : ''}`} onClick={() => switchMission(1)}>
-            {cleared.has(1) ? '✓ ' : ''}🎯 任务 1：隐形梯度下毒（ε ≤ 0.22 骗过 96 分模型）
-          </button>
-          <button className={`nav-pill ${mission === 2 ? 'active' : ''}`} onClick={() => switchMission(2)}>
-            {cleared.has(2) ? '✓ ' : ''}🖌️ 任务 2：手改像素挑战（≤4 格盲改骗过模型）
-          </button>
-        </div>
-
-        <button
-          className="nav-pill"
-          onClick={() => {
-            museumAudio.click();
-            setCustomPixels(null);
-            setEditsUsed(0);
-            setEps(0);
-          }}
-        >
-          <RefreshCw size={13} /> 重置像素
-        </button>
-      </div>
-
-      {/* Mission Brief Banner */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {/* Top Attack Method Selector & Sample Switcher */}
       <div
         style={{
-          padding: '11px 15px',
-          borderRadius: 12,
-          background: stealthWin || manualWin ? 'var(--stage-ok-bg)' : 'var(--stage-warn-bg)',
-          border: `1px solid ${stealthWin || manualWin ? 'var(--stage-ok-border)' : 'var(--stage-warn-border)'}`,
-          fontSize: 13.2,
-          color: 'var(--stage-ink)',
           display: 'flex',
-          alignItems: 'center',
           justifyContent: 'space-between',
+          alignItems: 'center',
           flexWrap: 'wrap',
           gap: 10,
+          paddingBottom: 12,
+          borderBottom: '1px solid rgba(242,213,126,0.2)',
         }}
       >
-        <span>
-          {mission === 1 ? (
-            stealthWin ? (
-              <strong style={{ color: 'var(--stage-ok-ink)' }}>
-                <Award size={15} style={{ verticalAlign: -3, marginRight: 4 }} />
-                攻防达标！仅用微不可见的 ε = {eps.toFixed(2)} 就让 96 分神经网把 {trueLabel} 认成了 {result.adv.pred}！现在试试开启右侧「对抗训练防御」！
-              </strong>
-            ) : (
-              <>
-                <strong>任务目标：</strong>缓慢拖动下方 FGSM 扰动强度，找到能让 96 分神经网络把 <strong>{trueLabel}</strong> 判错、同时人眼几乎看不出变化的<strong>最小 ε（≤ 0.22）</strong>！
-              </>
-            )
-          ) : manualWin ? (
-            <strong style={{ color: 'var(--stage-ok-ink)' }}>
-              🎯 厉害！你仅手动改动 {editsUsed} 个像素格就把模型骗成 {result.adv.pred} 了！
-            </strong>
-          ) : (
-            <>
-              <strong>手改挑战（已改 {editsUsed} / 4 格）：</strong>直接点击左侧 8×8 像素画布中的任意格子（最多 4 格），看看不用梯度提示，你靠直觉能不能骗过模型！
-            </>
-          )}
-        </span>
-
-        {mission === 1 && (
-          <button
-            className={`nav-pill ${advDefense ? 'active' : ''}`}
-            onClick={() => {
-              museumAudio.chime();
-              setAdvDefense((v) => !v);
-            }}
-          >
-            <ShieldCheck size={14} /> {advDefense ? '已开启对抗训练防御' : '开启对抗训练防御'}
-          </button>
-        )}
-      </div>
-
-      {/* Main Target Range Stage */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: 18,
-          padding: 18,
-          borderRadius: 16,
-          background: 'var(--stage-panel)',
-          border: '1px solid var(--stage-border)',
-          alignItems: 'center',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-around', flexWrap: 'wrap', gap: 14 }}>
-          <DigitCanvas
-            pixels={mission === 1 ? result.xAdv : basePixels}
-            title={mission === 1 ? '合成对抗样本（送入 AI）' : '点击格子亲手下毒（≤4格）'}
-            subtitle={mission === 1 ? `扰动强度 ε = ${eps.toFixed(2)}` : `真实数字：${trueLabel} · 已改 ${editsUsed}/4`}
-            onCellClick={mission === 2 ? togglePixel : undefined}
-            editable={mission === 2}
-          />
-          {mission === 1 && (
-            <DigitCanvas
-              pixels={result.sign}
-              mode="noise"
-              title="FGSM 隐形梯度噪点图"
-              subtitle="橙加亮 / 蓝减暗"
-            />
-          )}
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+          {[
+            { id: 'fgsm' as const, label: '单步 FGSM 梯度攻击' },
+            { id: 'pgd' as const, label: '5 步 PGD 迭代强攻' },
+            { id: 'targeted' as const, label: '定向伪装攻击（指鹿为马）' },
+          ].map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => {
+                museumAudio.click();
+                setAttackMode(m.id);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                borderBottom: `2px solid ${attackMode === m.id ? '#f2d57e' : 'transparent'}`,
+                padding: '4px 0',
+                color: attackMode === m.id ? '#fde68a' : 'rgba(245,232,212,0.62)',
+                fontSize: 13,
+                fontWeight: attackMode === m.id ? 800 : 600,
+                cursor: 'pointer',
+              }}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
 
-        {/* Live Neural Network Prediction Meter */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div
-            style={{
-              padding: 14,
-              borderRadius: 12,
-              background: isFooled ? 'var(--stage-danger-bg)' : 'var(--stage-ok-bg)',
-              border: `1.5px solid ${isFooled ? 'var(--stage-danger-border)' : 'var(--stage-ok-border)'}`,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--stage-sub)' }}>
-                真值数字：{trueLabel} · 神经网络当前判别
-              </div>
-              <div
-                className="font-mono"
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {[0, 3, 5, 7, 12, 18].map((idx) => {
+            const s = TLADV.samples[idx];
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  museumAudio.click();
+                  setSampleIdx(idx);
+                }}
                 style={{
-                  fontSize: 28,
-                  fontWeight: 900,
-                  color: isFooled ? 'var(--stage-danger-ink)' : 'var(--stage-ok-ink)',
+                  padding: '4px 9px',
+                  borderRadius: 4,
+                  background: sampleIdx === idx ? '#7d352b' : 'rgba(255,255,255,0.06)',
+                  border: `1px solid ${sampleIdx === idx ? '#f2d57e' : 'rgba(255,255,255,0.16)'}`,
+                  color: '#fff8ee',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
                 }}
               >
-                识别为「{result.adv.pred}」({(result.adv.probs[result.adv.pred] * 100).toFixed(1)}%)
-              </div>
-            </div>
-            {isFooled ? <Zap size={28} color="#dc2626" /> : <CheckCircle2 size={28} color="#059669" />}
+                数字 {s.y}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Targeted Digit Picker (only in targeted mode) */}
+      {attackMode === 'targeted' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5 }}>
+          <span style={{ color: '#fde68a', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <Crosshair size={14} /> 指定想让 AI 强行误判成的目标数字：
+          </span>
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => {
+                museumAudio.click();
+                setTargetDigit(d);
+              }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 4,
+                background: targetDigit === d ? '#be123c' : 'rgba(255,255,255,0.07)',
+                border: `1px solid ${targetDigit === d ? '#fda4af' : 'rgba(255,255,255,0.16)'}`,
+                color: '#fff8ee',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {d}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Main Two-Column Visual Equation (Clean + Noise = Adversarial) + 10-Class Live Probs */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(260px, 0.85fr)', gap: 28, alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-around', flexWrap: 'wrap', gap: 14 }}>
+          <DigitGrid
+            pixels={sample.x}
+            title={`原始图像 (真值=${sample.y})`}
+            subtitle={`AI 识别: ${result.clean.pred} (${(result.clean.conf * 100).toFixed(1)}%)`}
+          />
+          <span style={{ fontSize: 22, color: '#f2d57e', fontWeight: 800 }}>+</span>
+          <DigitGrid
+            pixels={result.delta}
+            title={`梯度扰动 (ε=${eps.toFixed(2)})`}
+            subtitle={`L∞=${result.lInf.toFixed(2)} · L2=${result.l2.toFixed(2)}`}
+            mode="signed"
+          />
+          <span style={{ fontSize: 22, color: '#f2d57e', fontWeight: 800 }}>=</span>
+          <DigitGrid
+            pixels={result.xAdv}
+            title={fooled ? '⚠️ 欺骗成功！' : '对抗合成图'}
+            subtitle={`AI 识别: ${result.adv.pred} (${(result.adv.conf * 100).toFixed(1)}%)`}
+          />
+        </div>
+
+        {/* Live 10-Class Softmax Probability Distribution */}
+        <div style={{ borderLeft: '1px solid rgba(255,255,255,0.14)', paddingLeft: 22 }}>
+          <div className="font-mono" style={{ fontSize: 10.8, color: '#f2d57e', marginBottom: 10 }}>
+            REAL 96% SOFTMAX CLASSIFIER · 10 分类实时概率
           </div>
-
-          {mission === 1 && (
-            <label style={{ fontSize: 13, color: 'var(--stage-ink)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <Crosshair size={14} color="#7d352b" /> 注入 FGSM 梯度扰动 ε
-                </span>
-                <strong className="font-mono">{eps.toFixed(2)}</strong>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={0.45}
-                step={0.01}
-                value={eps}
-                onChange={(e) => handleEpsChange(Number(e.target.value))}
-                style={{ width: '100%', accentColor: '#7d352b' }}
-              />
-            </label>
-          )}
-
-          {/* Top-3 Class Probabilities */}
-          <div style={{ display: 'grid', gap: 6 }}>
-            {result.adv.probs
-              .map((p, digit) => ({ digit, p }))
-              .sort((a, b) => b.p - a.p)
-              .slice(0, 3)
-              .map((item) => (
-                <div key={item.digit} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.2 }}>
-                  <span className="font-mono" style={{ width: 46, fontWeight: 700, color: 'var(--stage-ink)' }}>
-                    数字 {item.digit}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            {result.adv.probs.map((p, digit) => {
+              const isTrue = digit === sample.y;
+              const isPred = digit === result.adv.pred;
+              const barColor = isPred && !isTrue ? '#f87171' : isTrue ? '#34d399' : 'rgba(245,232,212,0.35)';
+              return (
+                <div key={digit} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5 }}>
+                  <span className="font-mono" style={{ width: 22, color: isTrue ? '#6ee7b7' : isPred ? '#fca5a5' : 'rgba(245,232,212,0.65)', fontWeight: 700 }}>
+                    {digit}
                   </span>
-                  <div style={{ flex: 1, height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${(item.p * 100).toFixed(1)}%`,
-                        height: '100%',
-                        background: item.digit === trueLabel ? '#059669' : '#dc2626',
-                      }}
-                    />
+                  <div style={{ flex: 1, height: 7, background: 'rgba(255,255,255,0.08)' }}>
+                    <div style={{ width: `${Math.min(100, p * 100)}%`, height: '100%', background: barColor, transition: 'width 0.16s ease' }} />
                   </div>
-                  <span className="font-mono" style={{ width: 46, textAlign: 'right', color: 'var(--stage-sub)' }}>
-                    {(item.p * 100).toFixed(1)}%
+                  <span className="font-mono" style={{ width: 42, textAlign: 'right', color: '#fff8ee' }}>
+                    {(p * 100).toFixed(1)}%
                   </span>
                 </div>
-              ))}
+              );
+            })}
           </div>
+        </div>
+      </div>
+
+      {/* Bottom Slider + Stealth Challenge Bar */}
+      <div style={{ paddingTop: 16, borderTop: '1px solid rgba(242,213,126,0.2)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 13 }}>
+          <span style={{ color: '#fde68a', fontWeight: 700, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Zap size={14} color="#f59e0b" /> 扰动强度 ε = {eps.toFixed(2)}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={0.45}
+            step={0.01}
+            value={eps}
+            onChange={(e) => setEps(Number(e.target.value))}
+            style={{ flex: 1, accentColor: '#f59e0b' }}
+          />
+          <button
+            type="button"
+            onClick={() => setEps(0)}
+            style={{ background: 'none', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 4, padding: '4px 9px', color: '#e7dac6', fontSize: 11.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+          >
+            <RotateCcw size={12} /> 归零
+          </button>
+        </label>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ fontSize: 12.5, color: 'rgba(245,232,212,0.78)' }}>
+            {depth === 'researcher'
+              ? '实时解析求导：∇_x L = Σ_c (p_c − 1[c=y]) W_{c,i}；PGD 沿 L∞ 球面多步迭代比单步 FGSM 攻击效率显著更高。'
+              : `🎯 隐蔽破盾挑战：在人眼几乎察觉不到的微小扰动 ε ≤ 0.25 下骗过 96% 视觉模型${attackMode === 'targeted' ? `（定向命中 ${targetDigit}：${targetedHit ? '已命中' : '未命中'}）` : ''}！`}
+          </div>
+
+          <button
+            type="button"
+            disabled={!stealthPass}
+            onClick={handleClaimStamp}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 16px',
+              borderRadius: 4,
+              background: stealthPass ? '#059669' : 'rgba(255,255,255,0.1)',
+              border: 'none',
+              color: '#fff',
+              fontSize: 12.5,
+              fontWeight: 800,
+              cursor: stealthPass ? 'pointer' : 'not-allowed',
+            }}
+          >
+            {solved ? <><CheckCircle2 size={14} /> 已盖章解锁第二展间</> : <><Award size={14} /> 确认隐蔽攻破并盖章</>}
+          </button>
         </div>
       </div>
     </div>

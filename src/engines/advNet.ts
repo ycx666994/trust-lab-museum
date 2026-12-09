@@ -86,3 +86,60 @@ export function computeFgsmAttack(
   const adv = forwardDigits(xAdv);
   return { clean, adv, xAdv, grad, sign, delta, lInf, l2: Math.sqrt(l2Sq) };
 }
+
+/**
+ * Multi-Step Projected Gradient Descent (PGD) with optional targeted class!
+ * Minimizes -log p(target) when targeted, or maximizes -log p(trueLabel) when untargeted,
+ * projecting back onto the L_inf ball [x - eps, x + eps] ∩ [0, 1] at every step.
+ */
+export function computePgdAttack(
+  x: number[],
+  trueLabel: number,
+  eps: number,
+  steps = 5,
+  targetLabel?: number,
+): {
+  clean: AdvPrediction;
+  adv: AdvPrediction;
+  xAdv: number[];
+  delta: number[];
+  lInf: number;
+  l2: number;
+} {
+  const clean = forwardDigits(x);
+  const curr = [...x];
+  const stepSize = eps > 0 ? Math.max(0.015, (eps * 1.6) / Math.max(1, steps)) : 0;
+  const isTargeted = typeof targetLabel === 'number' && targetLabel >= 0 && targetLabel <= 9;
+
+  for (let s = 0; s < steps; s++) {
+    const pred = forwardDigits(curr);
+    const grad = new Array<number>(64).fill(0);
+    const refClass = isTargeted ? targetLabel! : trueLabel;
+    for (let c = 0; c < 10; c++) {
+      const diff = pred.probs[c] - (c === refClass ? 1 : 0);
+      const base = c * 64;
+      for (let i = 0; i < 64; i++) {
+        grad[i] += diff * TLADV.W[base + i];
+      }
+    }
+    const dir = isTargeted ? -1 : 1;
+    for (let i = 0; i < 64; i++) {
+      const gSign = grad[i] > 0 ? 1 : grad[i] < 0 ? -1 : 0;
+      const next = curr[i] + dir * stepSize * gSign;
+      const clampedBall = Math.max(x[i] - eps, Math.min(x[i] + eps, next));
+      curr[i] = Math.max(0, Math.min(1, clampedBall));
+    }
+  }
+
+  const delta = new Array<number>(64);
+  let lInf = 0;
+  let l2Sq = 0;
+  for (let i = 0; i < 64; i++) {
+    delta[i] = curr[i] - x[i];
+    const ad = Math.abs(delta[i]);
+    if (ad > lInf) lInf = ad;
+    l2Sq += delta[i] * delta[i];
+  }
+  const adv = forwardDigits(curr);
+  return { clean, adv, xAdv: curr, delta, lInf, l2: Math.sqrt(l2Sq) };
+}

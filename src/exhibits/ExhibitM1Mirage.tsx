@@ -1,250 +1,389 @@
 ﻿import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Eye, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react';
+import { Award, CheckCircle2, Eye, Search, Sparkles } from 'lucide-react';
+import {
+  computeChinchillaCurve,
+  computeCliffRatio,
+  MetricKind,
+  MIRAGE_DETECTIVE_CASES,
+} from '../engines/emergenceMetric';
+import { useExhibitDepth } from '../components/ExhibitShell';
 import { museumAudio } from '../engines/audio';
 
 interface Props {
   onComplete: () => void;
 }
 
-interface ReviewCase {
-  id: number;
-  title: string;
-  claim: string;
-  isMirage: boolean;
-  strictPts: number[];     // Dramatic steep curve under Exact Match
-  continuousPts: number[]; // Curve revealed after switching to continuous metric!
-  reveal: string;
-}
-
-const REVIEW_CASES: ReviewCase[] = [
-  {
-    id: 1,
-    title: '投稿 01 · 《10 位数算术在 60B 参数处突然顿悟》',
-    claim: '作者宣称：模型在 10B–40B 得分几乎为 0%，到 60B 骤然跃升至 82%，证明存在神秘智能相变！',
-    isMirage: true,
-    strictPts: [0.01, 0.02, 0.03, 0.06, 0.14, 0.38, 0.72, 0.86],
-    continuousPts: [0.35, 0.44, 0.53, 0.62, 0.71, 0.80, 0.88, 0.94],
-    reveal: '海市蜃楼（建议拒稿）！换成连续逐位正确率后，曲线瞬间拉平为温和直线——悬崖完全是“10 位全对才给 1 分”的乘方尺子造出来的！',
-  },
-  {
-    id: 2,
-    title: '投稿 02 · 《模运算任务中的 Grokking 延迟泛化相变》',
-    claim: '作者宣称：在长时间权重衰减训练后，验证集准确率与连续交叉熵损失在临界点同步发生结构跃迁。',
-    isMirage: false,
-    strictPts: [0.05, 0.05, 0.06, 0.08, 0.55, 0.92, 0.97, 0.99],
-    continuousPts: [0.12, 0.14, 0.16, 0.20, 0.62, 0.89, 0.95, 0.98],
-    reveal: '真实相变（建议录用）！即便换成连续代理指标，临界点的电路重构跳变依然清晰存在，经得起 Link 变换检验！',
-  },
-  {
-    id: 3,
-    title: '投稿 03 · 《大模型在 100B 处奇迹涌现法律推理意识》',
-    claim: '媒体热传：某新模型跨过 100B 门槛后，法律考试通过率从 0% 一夜飙升到 91%！',
-    isMirage: true,
-    strictPts: [0.0, 0.0, 0.02, 0.04, 0.08, 0.22, 0.79, 0.91],
-    continuousPts: [0.42, 0.49, 0.56, 0.63, 0.70, 0.77, 0.83, 0.89],
-    reveal: '海市蜃楼（建议拒稿）！只是把“及格线 85 分以上才记通过”的硬截断包装成了“突然涌现”，底层得分其实一直在平稳上升！',
-  },
+const METRIC_OPTIONS: { id: MetricKind; label: string; desc: string; color: string }[] = [
+  { id: 'token_prob', label: '逐词连续概率 p', desc: '平滑底层真实能力，无扭曲', color: '#34d399' },
+  { id: 'brier', label: '连续 Brier 分数', desc: '连续代理指标，平滑可预测', color: '#38bdf8' },
+  { id: 'exact_match', label: '严苛 Exact Match (p^k)', desc: 'k 步全对才给分，人为制造假悬崖', color: '#f59e0b' },
+  { id: 'threshold_cliff', label: '及格线硬截断 (0/1)', desc: '最剧烈的非线性尺子魔术', color: '#f87171' },
 ];
 
-function ptsToPath(vals: number[]): string {
-  return vals
-    .map((v, i) => `${i === 0 ? 'M' : 'L'} ${(34 + (i / (vals.length - 1)) * 380).toFixed(1)} ${(165 - v * 135).toFixed(1)}`)
-    .join(' ');
-}
-
 export const ExhibitM1Mirage: React.FC<Props> = ({ onComplete }) => {
-  const [tab, setTab] = useState<'review' | 'lens'>('review');
+  const depth = useExhibitDepth();
 
-  // === Tab 1: NeurIPS Reviewer 3-Case Challenge ===
-  const [idx, setIdx] = useState(0);
-  const [usedContinuous, setUsedContinuous] = useState(false);
-  const [verdict, setVerdict] = useState<'ok' | 'bad' | null>(null);
-  const [score, setScore] = useState(0);
-  const [finished, setFinished] = useState(false);
+  const [tab, setTab] = useState<'lens' | 'detective'>('lens');
+  const [metric, setMetric] = useState<MetricKind>('exact_match');
+  const [seqK, setSeqK] = useState<number>(8);
 
-  const cur = REVIEW_CASES[idx];
+  // 3-Round Mirage Detective Challenge
+  const [caseIdx, setCaseIdx] = useState<number>(0);
+  const [answers, setAnswers] = useState<Record<string, boolean>>({});
+  const [feedback, setFeedback] = useState<string | null>(null);
 
-  const judge = (guessMirage: boolean) => {
-    if (verdict) return;
-    const ok = guessMirage === cur.isMirage;
-    setVerdict(ok ? 'ok' : 'bad');
+  const pts = useMemo(() => computeChinchillaCurve({ seqLengthK: seqK }), [seqK]);
+
+  const activeValues = useMemo(
+    () =>
+      pts.map((p) =>
+        metric === 'token_prob'
+          ? p.tokenProb
+          : metric === 'brier'
+          ? p.brierScore
+          : metric === 'exact_match'
+          ? p.exactMatch
+          : p.thresholdCliff,
+      ),
+    [pts, metric],
+  );
+
+  const smoothValues = useMemo(() => pts.map((p) => p.tokenProb), [pts]);
+  const cliffRatio = useMemo(() => computeCliffRatio(activeValues), [activeValues]);
+  const activeMeta = METRIC_OPTIONS.find((m) => m.id === metric) || METRIC_OPTIONS[0];
+
+  // Build crisp SVG curve helper
+  const buildPath = (vals: number[], w = 480, h = 210) => {
+    const padL = 34;
+    const padR = 14;
+    const padT = 18;
+    const padB = 28;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+    return vals
+      .map((v, i) => {
+        const x = padL + (i / Math.max(1, vals.length - 1)) * pw;
+        const y = padT + ph - Math.max(0, Math.min(1, v)) * ph;
+        return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(' ');
+  };
+
+  const activeCase = MIRAGE_DETECTIVE_CASES[caseIdx];
+  const solvedCount = Object.values(answers).filter(Boolean).length;
+
+  const submitVerdict = (guessIsMirage: boolean) => {
+    const ok = guessIsMirage === activeCase.isMirage;
     if (ok) {
       museumAudio.stamp();
-      setScore((s) => s + 1);
+      const next = { ...answers, [activeCase.id]: true };
+      setAnswers(next);
+      setFeedback(`✓ 判别正确！${activeCase.explanation}`);
+      if (Object.values(next).filter(Boolean).length >= MIRAGE_DETECTIVE_CASES.length) {
+        onComplete();
+      }
     } else {
       museumAudio.alert();
+      setFeedback(`✗ 再仔细对比两条曲线！提示：看换成“连续指标（虚线）”后，悬崖是不是还在？${activeCase.explanation}`);
     }
   };
-
-  const nextCase = () => {
-    museumAudio.click();
-    if (idx + 1 >= REVIEW_CASES.length) {
-      setFinished(true);
-      if (score >= 2) onComplete();
-    } else {
-      setIdx((i) => i + 1);
-      setUsedContinuous(false);
-      setVerdict(null);
-    }
-  };
-
-  const resetReview = () => {
-    museumAudio.click();
-    setIdx(0);
-    setUsedContinuous(false);
-    setVerdict(null);
-    setScore(0);
-    setFinished(false);
-  };
-
-  // === Tab 2: Interactive Metric Strictness Lens ===
-  const [strictness, setStrictness] = useState(1);
-  const curvePts = useMemo(() => {
-    const smooth: number[] = [];
-    const obs: number[] = [];
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
-      const p = 0.25 + 0.73 * (1 / (1 + Math.exp(-5.2 * (t - 0.52))));
-      smooth.push(p);
-      obs.push(Math.pow(p, strictness));
-    }
-    return { smooth, obs };
-  }, [strictness]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className={`nav-pill ${tab === 'review' ? 'active' : ''}`} onClick={() => setTab('review')}>
-            🔬 顶会审稿挑战（3 案真假涌现盲审）
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* Editorial Hairline Mode Tabs */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 12,
+          paddingBottom: 12,
+          borderBottom: '1px solid rgba(242, 213, 126, 0.2)',
+        }}
+      >
+        <div style={{ display: 'inline-flex', gap: 20 }}>
+          <button
+            type="button"
+            onClick={() => {
+              museumAudio.click();
+              setTab('lens');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              borderBottom: `2px solid ${tab === 'lens' ? '#f2d57e' : 'transparent'}`,
+              padding: '4px 0',
+              color: tab === 'lens' ? '#fde68a' : 'rgba(245,232,212,0.6)',
+              fontSize: 13.2,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Eye size={14} /> 第一步 · 真实 Chinchilla 缩放律尺子折射台
           </button>
-          <button className={`nav-pill ${tab === 'lens' ? 'active' : ''}`} onClick={() => setTab('lens')}>
-            📏 尺子魔术自由实验台
+          <button
+            type="button"
+            onClick={() => {
+              museumAudio.click();
+              setTab('detective');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              borderBottom: `2px solid ${tab === 'detective' ? '#34d399' : 'transparent'}`,
+              padding: '4px 0',
+              color: tab === 'detective' ? '#6ee7b7' : 'rgba(245,232,212,0.6)',
+              fontSize: 13.2,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Search size={14} /> 第二步 · 真假涌现侦探通关（{solvedCount}/{MIRAGE_DETECTIVE_CASES.length}）
           </button>
         </div>
-        {tab === 'review' && (
-          <span className="stamp-seal">
-            审稿进度 {Math.min(idx + 1, REVIEW_CASES.length)} / {REVIEW_CASES.length} · 正确 {score}
+
+        {solvedCount >= MIRAGE_DETECTIVE_CASES.length && (
+          <span style={{ color: '#6ee7b7', fontSize: 12.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Award size={15} /> 已通关盖章
           </span>
         )}
       </div>
 
-      {tab === 'review' ? (
-        finished ? (
-          <div
-            style={{
-              padding: 24,
-              borderRadius: 16,
-              background: score >= 2 ? 'var(--stage-ok-bg)' : 'var(--stage-danger-bg)',
-              border: `1.5px solid ${score >= 2 ? 'var(--stage-ok-border)' : 'var(--stage-danger-border)'}`,
-              textAlign: 'center',
-            }}
-          >
-            <Award size={36} color={score >= 2 ? '#059669' : '#dc2626'} />
-            <h3 className="font-serif" style={{ margin: '8px 0', fontSize: 22, color: 'var(--stage-ink)' }}>
-              {score === 3 ? 'S 级 · NeurIPS 铁面主审官！' : score === 2 ? 'A 级 · 敏锐涌现鉴伪官' : '被尺子魔术晃晕了！再来一轮'}
-            </h3>
-            <p style={{ margin: '0 0 16px', fontSize: 13.8, color: 'var(--stage-sub)' }}>
-              本轮审稿命中 <strong>{score} / 3</strong> 篇。永远记住：看到陡峭涌现悬崖，先换连续指标重测！
-            </p>
-            <button className="btn-brass" onClick={resetReview}>
-              <RotateCcw size={15} /> 重新审理 3 篇投稿
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
-            {/* Left: Scaling Curve Chart + Continuous Metric Switch */}
-            <div style={{ padding: 16, borderRadius: 14, background: 'var(--stage-canvas)', border: '1px solid var(--stage-border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
-                <span style={{ color: usedContinuous ? '#34d399' : '#f59e0b', fontWeight: 700 }}>
-                  {usedContinuous ? '✓ 连续代理指标重测曲线（Link 变换）' : '论文原图（苛刻阶跃/截断指标）'}
-                </span>
-                <button
-                  className={`nav-pill ${usedContinuous ? 'active' : ''}`}
-                  style={{ padding: '4px 10px', fontSize: 11.5 }}
-                  onClick={() => {
-                    museumAudio.chime();
-                    setUsedContinuous((v) => !v);
-                  }}
-                >
-                  <Eye size={13} /> {usedContinuous ? '切回论文原图' : '换连续指标重测！'}
-                </button>
+      {tab === 'lens' && (
+        <>
+          {/* Two-Column Publication Graphic: Underlying Smooth Scaling vs Reported Metric Lens */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 28 }}>
+            {/* Left: True Smooth Chinchilla Per-Token Probability */}
+            <div>
+              <div className="font-mono" style={{ fontSize: 10.8, color: '#6ee7b7', letterSpacing: '0.14em', marginBottom: 4 }}>
+                TRUE UNDERLYING CAPABILITY · 底层真实缩放律
               </div>
-
-              <svg viewBox="0 0 440 185" style={{ width: '100%', height: 'auto', display: 'block' }}>
-                <line x1="34" y1="165" x2="414" y2="165" stroke="rgba(255,255,255,0.22)" />
-                <line x1="34" y1="22" x2="34" y2="165" stroke="rgba(255,255,255,0.22)" />
-                <path d={ptsToPath(cur.strictPts)} fill="none" stroke="#f59e0b" strokeWidth="2.8" strokeDasharray={usedContinuous ? '5 4' : undefined} opacity={usedContinuous ? 0.4 : 1} />
-                {usedContinuous && <path d={ptsToPath(cur.continuousPts)} fill="none" stroke="#34d399" strokeWidth="3.5" />}
-                <text x="224" y="180" fill="#94a3b8" fontSize="10.5" textAnchor="middle">
-                  模型参数规模 / 训练算力（对数尺度） →
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#fff8ee', marginBottom: 10 }}>
+                逐 Token 概率 p(C) = exp(-L(C)) · 始终平滑递增
+              </div>
+              <svg viewBox="0 0 480 210" style={{ width: '100%', height: 'auto', display: 'block' }}>
+                {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+                  <line key={t} x1="34" x2="466" y1={18 + 164 * t} y2={18 + 164 * t} stroke="rgba(255,248,238,0.09)" />
+                ))}
+                <path d={buildPath(smoothValues)} fill="none" stroke="#34d399" strokeWidth="2.8" />
+                <line x1="34" x2="466" y1="182" y2="182" stroke="rgba(255,248,238,0.3)" />
+                <text x="34" y="200" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">10^18 FLOPs</text>
+                <text x="466" y="200" textAnchor="end" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">10^24 FLOPs</text>
+                <text x="250" y="102" textAnchor="middle" fill="#6ee7b7" fontSize="11" fontWeight="700">
+                  没有任何“神秘突变”，完全平滑可预测
                 </text>
               </svg>
             </div>
 
-            {/* Right: Reviewer Decision */}
-            <div style={{ padding: 18, borderRadius: 14, background: 'var(--stage-panel)', border: '1px solid var(--stage-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--stage-ink)' }}>{cur.title}</div>
-              <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65, color: 'var(--stage-sub)' }}>{cur.claim}</p>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <button disabled={verdict !== null} className="btn-glass" style={{ justifyContent: 'center', fontWeight: 700 }} onClick={() => judge(true)}>
-                  <ShieldAlert size={15} color="#dc2626" /> 拒稿 · 海市蜃楼
-                </button>
-                <button disabled={verdict !== null} className="btn-glass" style={{ justifyContent: 'center', fontWeight: 700 }} onClick={() => judge(false)}>
-                  <CheckCircle2 size={15} color="#059669" /> 录用 · 真实相变
-                </button>
+            {/* Right: Same Model Viewed Through Selected Metric Lens */}
+            <div>
+              <div className="font-mono" style={{ fontSize: 10.8, color: activeMeta.color, letterSpacing: '0.14em', marginBottom: 4 }}>
+                REPORTED BENCHMARK · 换把评估尺子看到的“幻象”
               </div>
-
-              {verdict && (
-                <div
-                  style={{
-                    padding: 12,
-                    borderRadius: 11,
-                    background: verdict === 'ok' ? 'var(--stage-ok-bg)' : 'var(--stage-danger-bg)',
-                    border: `1px solid ${verdict === 'ok' ? 'var(--stage-ok-border)' : 'var(--stage-danger-border)'}`,
-                    fontSize: 13,
-                    lineHeight: 1.6,
-                    color: 'var(--stage-ink)',
-                  }}
-                >
-                  <strong>{verdict === 'ok' ? '🎯 审稿精准！' : '❌ 误判了！'}</strong> {cur.reveal}
-                  <div style={{ marginTop: 10 }}>
-                    <button className="btn-brass" style={{ padding: '7px 15px', fontSize: 12.8 }} onClick={nextCase}>
-                      {idx + 1 >= REVIEW_CASES.length ? '查看审稿总评 →' : '审理下一篇投稿 →'}
-                    </button>
-                  </div>
-                </div>
-              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <span style={{ fontSize: 14, fontWeight: 700, color: '#fff8ee' }}>{activeMeta.label}</span>
+                <span className="font-mono" style={{ fontSize: 11.5, color: cliffRatio > 2.2 ? '#f87171' : '#6ee7b7', fontWeight: 800 }}>
+                  表观悬崖陡度 {cliffRatio.toFixed(1)}× {cliffRatio > 2.2 ? '（虚假涌现警报！）' : '（真实平滑）'}
+                </span>
+              </div>
+              <svg viewBox="0 0 480 210" style={{ width: '100%', height: 'auto', display: 'block' }}>
+                {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+                  <line key={t} x1="34" x2="466" y1={18 + 164 * t} y2={18 + 164 * t} stroke="rgba(255,248,238,0.09)" />
+                ))}
+                <path d={buildPath(smoothValues)} fill="none" stroke="rgba(255,248,238,0.22)" strokeWidth="1.5" strokeDasharray="4 4" />
+                <path d={buildPath(activeValues)} fill="none" stroke={activeMeta.color} strokeWidth="3" />
+                <line x1="34" x2="466" y1="182" y2="182" stroke="rgba(255,248,238,0.3)" />
+                <text x="34" y="200" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">小模型</text>
+                <text x="466" y="200" textAnchor="end" fill="rgba(245,232,212,0.55)" fontSize="10" fontFamily="monospace">超大模型</text>
+              </svg>
             </div>
           </div>
-        )
-      ) : (
-        /* Interactive Metric Lens */
-        <div style={{ padding: 18, borderRadius: 14, background: 'var(--stage-panel)', border: '1px solid var(--stage-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--stage-ink)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Sparkles size={15} color="#b45309" /> 拖动尺子苛刻度 k = <strong className="font-mono">{strictness}</strong>（连乘 p^k）
-            </span>
-            <input
-              type="range"
-              min={1}
-              max={15}
-              value={strictness}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setStrictness(v);
-                if (v >= 10) onComplete();
-              }}
-              style={{ width: 220, accentColor: '#7d352b' }}
-            />
+
+          {/* Interactive Controls: Metric Selector + Sequence Length k */}
+          <div style={{ paddingTop: 16, borderTop: '1px solid rgba(242,213,126,0.2)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {METRIC_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    museumAudio.click();
+                    setMetric(opt.id);
+                  }}
+                  style={{
+                    padding: '6px 13px',
+                    borderRadius: 4,
+                    background: metric === opt.id ? `${opt.color}28` : 'rgba(255,255,255,0.05)',
+                    border: `1px solid ${metric === opt.id ? opt.color : 'rgba(255,255,255,0.16)'}`,
+                    color: '#fff8ee',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 13 }}>
+              <span style={{ color: '#fde68a', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                任务输出步数 / 序列长度 k = {seqK}
+              </span>
+              <input
+                type="range"
+                min={1}
+                max={20}
+                value={seqK}
+                onChange={(e) => setSeqK(Number(e.target.value))}
+                style={{ flex: 1, accentColor: '#f2d57e' }}
+              />
+              <span style={{ fontSize: 11.8, color: 'rgba(245,232,212,0.68)' }}>
+                把 k 从 1 拉到 16，看同一条平滑曲线如何被折成垂直悬崖！
+              </span>
+            </label>
+
+            <div style={{ fontSize: 12.6, color: 'rgba(245,232,212,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={14} color="#f2d57e" />
+                {depth === 'researcher'
+                  ? '公式依据：若 L(C) = L₀ + A·C^(-α)，则 Exact Match ≈ exp(-k·L(C)) 对 L 呈指数敏感，天然产生 S 形假陡坡。'
+                  : '大白话：10 道题全对才给 1 分的苛刻尺子，会把 60→90 分的平稳进步压成“先贴地 0 分，突然暴涨”的假象！'}
+              </span>
+              <button
+                type="button"
+                className="btn-brass"
+                style={{ padding: '7px 16px', fontSize: 12.5 }}
+                onClick={() => {
+                  museumAudio.chime();
+                  setTab('detective');
+                }}
+              >
+                去第二步：挑战 3 轮真假涌现侦探 →
+              </button>
+            </div>
           </div>
-          <div style={{ padding: 12, borderRadius: 12, background: 'var(--stage-canvas)' }}>
-            <svg viewBox="0 0 440 185" style={{ width: '100%', height: 'auto', display: 'block' }}>
-              <line x1="34" y1="165" x2="414" y2="165" stroke="rgba(255,255,255,0.22)" />
-              <path d={ptsToPath(curvePts.smooth)} fill="none" stroke="#34d399" strokeWidth="2.5" strokeDasharray="5 4" />
-              <path d={ptsToPath(curvePts.obs)} fill="none" stroke="#f59e0b" strokeWidth="3.5" />
+        </>
+      )}
+
+      {tab === 'detective' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(260px, 0.9fr)', gap: 28, alignItems: 'center' }}>
+          <div>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+              {MIRAGE_DETECTIVE_CASES.map((c, idx) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    museumAudio.click();
+                    setCaseIdx(idx);
+                    setFeedback(null);
+                  }}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: 4,
+                    background: caseIdx === idx ? '#7d352b' : 'rgba(255,255,255,0.06)',
+                    border: `1px solid ${answers[c.id] ? '#34d399' : caseIdx === idx ? '#f2d57e' : 'rgba(255,255,255,0.16)'}`,
+                    color: '#fff8ee',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {answers[c.id] ? '✓ ' : ''}案例 {idx + 1}
+                </button>
+              ))}
+            </div>
+
+            <h3 className="font-serif" style={{ margin: '0 0 6px', fontSize: 19, color: '#fff8ee' }}>
+              {activeCase.title}
+            </h3>
+            <div style={{ fontSize: 12.5, color: '#fde68a', marginBottom: 12 }}>
+              对外公布指标：{activeCase.metricUsed}
+            </div>
+
+            <svg viewBox="0 0 480 210" style={{ width: '100%', height: 'auto', display: 'block' }}>
+              {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+                <line key={t} x1="34" x2="466" y1={18 + 164 * t} y2={18 + 164 * t} stroke="rgba(255,248,238,0.09)" />
+              ))}
+              <path d={buildPath(activeCase.smoothCurve)} fill="none" stroke="#34d399" strokeWidth="2.2" strokeDasharray="5 4" />
+              <path d={buildPath(activeCase.reportedCurve)} fill="none" stroke="#f59e0b" strokeWidth="3" />
+              <line x1="34" x2="466" y1="182" y2="182" stroke="rgba(255,248,238,0.3)" />
             </svg>
+            <div style={{ fontSize: 11.5, color: 'rgba(245,232,212,0.68)', marginTop: 4 }}>
+              <span style={{ color: '#f59e0b' }}>━ 实线</span>：对外报道的陡峭曲线 ·{' '}
+              <span style={{ color: '#34d399' }}>--- 虚线</span>：换回连续概率指标后的底层曲线
+            </div>
+          </div>
+
+          <div style={{ borderLeft: '1px solid rgba(255,255,255,0.14)', paddingLeft: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#fff8ee' }}>
+              请审计判定：这是“尺子制造的假海市蜃楼”，还是“底层真实相变”？
+            </div>
+
+            <button
+              type="button"
+              onClick={() => submitVerdict(true)}
+              style={{
+                padding: '12px 16px',
+                borderRadius: 6,
+                background: 'rgba(245,158,11,0.16)',
+                border: '1px solid #f59e0b',
+                color: '#fde68a',
+                fontSize: 13.5,
+                fontWeight: 800,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              🪞 判定为「海市蜃楼」（换连续指标后悬崖消失）
+            </button>
+
+            <button
+              type="button"
+              onClick={() => submitVerdict(false)}
+              style={{
+                padding: '12px 16px',
+                borderRadius: 6,
+                background: 'rgba(52,211,153,0.16)',
+                border: '1px solid #34d399',
+                color: '#a7f3d0',
+                fontSize: 13.5,
+                fontWeight: 800,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              ⚡ 判定为「真实结构相变」（连续指标下悬崖依然存在）
+            </button>
+
+            {feedback && (
+              <div
+                style={{
+                  padding: '11px 14px',
+                  borderLeft: `3px solid ${feedback.startsWith('✓') ? '#34d399' : '#f87171'}`,
+                  background: 'rgba(255,255,255,0.06)',
+                  fontSize: 12.8,
+                  lineHeight: 1.65,
+                  color: '#fff8ee',
+                }}
+              >
+                {feedback}
+              </div>
+            )}
+
+            {solvedCount >= MIRAGE_DETECTIVE_CASES.length && (
+              <div style={{ color: '#6ee7b7', fontSize: 13, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <CheckCircle2 size={16} /> 全部 3 个案例判别通过！已解锁第二展间！
+              </div>
+            )}
           </div>
         </div>
       )}

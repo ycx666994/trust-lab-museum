@@ -397,12 +397,29 @@ export const ExhibitShell: React.FC<ExhibitShellProps> = ({
         {/* ROOM 1: Full-Bleed Obsidian Interactive Theater (No spoilers below!) */}
         {room === 1 && (
           <section
-            style={{
-              background: 'radial-gradient(circle at 50% 0%, #241b15 0%, #120e0b 68%)',
-              color: '#f5ead8',
-              padding: '38px 24px 48px',
-              minHeight: 'calc(100vh - 280px)',
-            }}
+            style={
+              {
+                background: 'radial-gradient(circle at 50% 0%, #241b15 0%, #120e0b 68%)',
+                color: '#f5ead8',
+                padding: '38px 24px 48px',
+                minHeight: 'calc(100vh - 280px)',
+                // Harmonize all inner exhibits (M4, M8, M9, M10, etc.) to seamless dark obsidian editorial tokens
+                '--stage-panel': 'rgba(255, 248, 238, 0.055)',
+                '--stage-panel-alt': 'rgba(255, 248, 238, 0.035)',
+                '--stage-ink': '#fff8ee',
+                '--stage-sub': 'rgba(245, 232, 212, 0.74)',
+                '--stage-border': 'rgba(242, 213, 126, 0.22)',
+                '--stage-danger-bg': 'rgba(220, 38, 38, 0.16)',
+                '--stage-danger-border': 'rgba(248, 113, 113, 0.45)',
+                '--stage-danger-ink': '#fca5a5',
+                '--stage-warn-bg': 'rgba(217, 119, 6, 0.16)',
+                '--stage-warn-border': 'rgba(251, 191, 36, 0.45)',
+                '--stage-warn-ink': '#fde68a',
+                '--stage-ok-bg': 'rgba(5, 150, 105, 0.16)',
+                '--stage-ok-border': 'rgba(52, 211, 153, 0.45)',
+                '--stage-ok-ink': '#6ee7b7',
+              } as React.CSSProperties
+            }
           >
             <div style={{ maxWidth: 1080, margin: '0 auto' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 10, marginBottom: 22 }}>
