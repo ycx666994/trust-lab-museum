@@ -8,6 +8,7 @@ interface PrologueViewProps {
   selectedGuide: GuideSelection;
   autoVoice: boolean;
   onToggleAutoVoice: () => void;
+  onStartGuideRoute: () => void;
   onEnterAtrium: () => void;
   onStartJudgeTour: () => void;
   onBackToGuides: () => void;
@@ -71,6 +72,7 @@ export const PrologueView: React.FC<PrologueViewProps> = ({
   selectedGuide,
   autoVoice,
   onToggleAutoVoice,
+  onStartGuideRoute,
   onEnterAtrium,
   onStartJudgeTour,
   onBackToGuides,
@@ -362,13 +364,21 @@ export const PrologueView: React.FC<PrologueViewProps> = ({
                 <>
                   <button
                     className="btn-brass"
-                    style={{ padding: '12px 28px', fontSize: 15 }}
+                    style={{ padding: '12px 26px', fontSize: 15 }}
                     onClick={() => {
                       museumAudio.stamp();
-                      onEnterAtrium();
+                      if (guideProfile && selectedGuide !== 'none') {
+                        onStartGuideRoute();
+                      } else {
+                        onEnterAtrium();
+                      }
                     }}
                   >
-                    <KeyRound size={16} /> 接过可信之钥 · 步入三维大厅 <ArrowRight size={16} />
+                    <KeyRound size={16} />{' '}
+                    {guideProfile
+                      ? `携「${guideProfile.name}」步入三维博物馆大厅`
+                      : '接过可信之钥 · 步入三维博物馆大厅'}{' '}
+                    <ArrowRight size={16} />
                   </button>
                   <button
                     onClick={() => {

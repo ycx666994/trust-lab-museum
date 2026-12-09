@@ -163,6 +163,59 @@ def extract_prologue_quotes() -> List[Tuple[str, str, str]]:
     return items
 
 
+def extract_guide_routes() -> List[Tuple[str, str, str]]:
+    """Extract atriumBriefing and all 5 stops' introLine / interactHint / outroLine from guideRoutesData.ts."""
+    content = (ROOT / "src" / "data" / "guideRoutesData.ts").read_text(encoding="utf-8")
+    items: List[Tuple[str, str, str]] = []
+
+    personas = ["wu", "ce", "pi", "dang"]
+    starts = {}
+    for p in personas:
+        m = re.search(rf"^\s{{2}}{p}:\s*\{{", content, re.MULTILINE)
+        if not m:
+            raise RuntimeError(f"Could not find route block {p} in guideRoutesData.ts")
+        starts[p] = m.start()
+
+    end_all = content.find("export function findStopIndexForRoute")
+    order = sorted(personas, key=lambda p: starts[p])
+
+    for idx, p in enumerate(order):
+        block_start = starts[p]
+        block_end = starts[order[idx + 1]] if idx + 1 < len(order) else end_all
+        block = content[block_start:block_end]
+
+        m_brief = re.search(r"atriumBriefing:\s*\n?\s*'([^']+)'", block)
+        if m_brief:
+            items.append((p, "route_atrium_briefing", m_brief.group(1)))
+
+        intros = re.findall(r"introLine:\s*'([^']+)'", block)
+        hints = re.findall(r"interactHint:\s*'([^']+)'", block)
+        outros = re.findall(r"outroLine:\s*'([^']+)'", block)
+
+        for s_idx, line in enumerate(intros):
+            items.append((p, f"tour_s{s_idx}_intro", line))
+        for s_idx, line in enumerate(hints):
+            items.append((p, f"tour_s{s_idx}_hint", line))
+        for s_idx, line in enumerate(outros):
+            items.append((p, f"tour_s{s_idx}_outro", line))
+
+    return items
+
+
+def extract_app_atrium_guides() -> List[Tuple[str, str, str]]:
+    """Extract ATRIUM_GUIDES fallback lines from App.tsx so every single view has a Neural MP3."""
+    content = (ROOT / "src" / "App.tsx").read_text(encoding="utf-8")
+    m = re.search(r"const ATRIUM_GUIDES:.*?=\s*\{(.*?)\};", content, re.DOTALL)
+    if not m:
+        return []
+    items: List[Tuple[str, str, str]] = []
+    for p in ["wu", "ce", "pi", "dang"]:
+        mp = re.search(rf"{p}:\s*'([^']+)'", m.group(1))
+        if mp:
+            items.append((p, "atrium_fallback", mp.group(1)))
+    return items
+
+
 async def synthesize_one(
     sem: asyncio.Semaphore,
     guide_id: str,
@@ -174,6 +227,10 @@ async def synthesize_one(
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = out_dir / f"{clip_key}.mp3"
     rel_url = f"./audio/guides/{guide_id}/{clip_key}.mp3"
+
+    # Reuse existing valid MP3s so incremental runs are blazingly fast
+    if out_file.exists() and out_file.stat().st_size > 800:
+        return (guide_id, clip_key, raw_text, rel_url)
 
     spoken = clean_for_tts(raw_text)
     async with sem:
@@ -197,7 +254,13 @@ async def synthesize_one(
 
 
 async def main() -> None:
-    items = extract_guides_data() + extract_museum_exhibits() + extract_prologue_quotes()
+    items = (
+        extract_guides_data()
+        + extract_museum_exhibits()
+        + extract_prologue_quotes()
+        + extract_guide_routes()
+        + extract_app_atrium_guides()
+    )
     print(f"Extracted {len(items)} total guide voice lines.")
 
     sem = asyncio.Semaphore(6)

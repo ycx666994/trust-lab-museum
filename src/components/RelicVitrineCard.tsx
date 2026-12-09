@@ -1,21 +1,34 @@
 import React, { useState } from 'react';
-import { Eye, FileWarning, Search, Sparkles } from 'lucide-react';
+import { BookOpenCheck, ExternalLink, Eye, FileWarning, Search, Sparkles } from 'lucide-react';
 import { ExhibitRelic } from '../data/relicData';
+import type { PrimaryArchivalExcerpt } from '../data/provenance';
 import { museumAudio } from '../engines/audio';
 
 interface RelicVitrineCardProps {
   relic: ExhibitRelic;
   accent: string;
+  primaryExcerpt?: PrimaryArchivalExcerpt;
+  verifiedDate?: string;
+  paperLabel?: string;
+  defaultShowArchive?: boolean;
 }
 
 /**
- * Museum Artifact Vitrine ("镇馆之宝 · 事故证物复刻件")
- * Features a warm museum spotlight that follows the mouse cursor over the facsimile
- * and an interactive "显微镜揭秘破绽" button so visitors inspect before playing.
+ * Museum Artifact Vitrine ("镇馆证物 × 一手原始档案")
+ * Combines a mouse-following museum spotlight over the incident facsimile
+ * with verifiable primary-source archival excerpts (paper quote / court ruling / formula).
  */
-export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({ relic, accent }) => {
+export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({
+  relic,
+  accent,
+  primaryExcerpt,
+  verifiedDate,
+  paperLabel,
+  defaultShowArchive = false,
+}) => {
   const [spot, setSpot] = useState({ x: 50, y: 50, inside: false });
   const [revealed, setRevealed] = useState(false);
+  const [showArchive, setShowArchive] = useState(defaultShowArchive);
 
   return (
     <div
@@ -24,7 +37,6 @@ export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({ relic, accen
         overflow: 'hidden',
         border: '1.5px solid var(--border-brass)',
         background: 'var(--stage-panel)',
-        marginBottom: 20,
       }}
     >
       {/* Top Brass Accession Header */}
@@ -40,16 +52,41 @@ export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({ relic, accen
           gap: 8,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <FileWarning size={15} color="#7d352b" />
           <span className="font-mono" style={{ fontSize: 11.5, fontWeight: 800, color: '#7d352b' }}>
             镇馆证物 · {relic.accessionCode}
           </span>
           <span style={{ fontSize: 11.5, color: 'var(--stage-sub)' }}>
-            （数字复刻示意 · {relic.year}）
+            {relic.year} · {relic.medium}
           </span>
         </div>
-        <span style={{ fontSize: 11.5, color: 'var(--stage-sub)' }}>{relic.medium}</span>
+
+        {primaryExcerpt && (
+          <button
+            type="button"
+            onClick={() => {
+              museumAudio.click();
+              setShowArchive((v) => !v);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '4px 11px',
+              borderRadius: 999,
+              background: showArchive ? '#7d352b' : 'rgba(125,53,43,0.1)',
+              border: '1px solid rgba(125,53,43,0.35)',
+              color: showArchive ? '#fff8ee' : '#7d352b',
+              fontSize: 11.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            <BookOpenCheck size={13} />
+            {showArchive ? '收起一手原始档案' : '查阅一手文献/原文摘录'}
+          </button>
+        )}
       </div>
 
       {/* Interactive Dark-Velvet Spotlight Facsimile Stage */}
@@ -65,7 +102,7 @@ export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({ relic, accen
         onMouseLeave={() => setSpot((s) => ({ ...s, inside: false }))}
         style={{
           position: 'relative',
-          padding: '22px 24px',
+          padding: '20px 22px',
           background: '#17120e',
           color: '#f5ead8',
           overflow: 'hidden',
@@ -85,7 +122,7 @@ export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({ relic, accen
 
         <div style={{ position: 'relative', zIndex: 2 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            <strong className="font-serif" style={{ fontSize: 17, color: '#fde68a' }}>
+            <strong className="font-serif" style={{ fontSize: 16.5, color: '#fde68a' }}>
               {relic.relicTitle}
             </strong>
             <span className="font-mono" style={{ fontSize: 10.5, color: 'rgba(245,230,208,0.68)' }}>
@@ -95,12 +132,12 @@ export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({ relic, accen
 
           <div
             style={{
-              padding: '14px 16px',
+              padding: '13px 16px',
               borderRadius: 12,
               background: 'rgba(255, 248, 238, 0.06)',
               border: `1px solid ${accent}55`,
               display: 'grid',
-              gap: 8,
+              gap: 7,
               fontFamily: relic.facsimileType === 'metric' ? 'var(--font-mono)' : 'inherit',
               fontSize: 13.5,
               lineHeight: 1.65,
@@ -115,9 +152,9 @@ export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({ relic, accen
           </div>
 
           {/* Interactive Forensic Reveal */}
-          <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <span style={{ fontSize: 11.5, color: 'rgba(245,230,208,0.65)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Search size={12} /> 移动鼠标以展柜聚光灯细看证物 · 出处：{relic.origin}
+          <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <span style={{ fontSize: 11.5, color: 'rgba(245,230,208,0.68)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Search size={12} /> 移动鼠标细看证物 · 出处：{relic.origin}
             </span>
             <button
               type="button"
@@ -149,21 +186,90 @@ export const RelicVitrineCard: React.FC<RelicVitrineCardProps> = ({ relic, accen
                 marginTop: 12,
                 padding: '11px 14px',
                 borderRadius: 10,
-                background: 'rgba(180, 83, 9, 0.24)',
-                borderLeft: '3.5px solid #f2d57e',
+                background: 'rgba(185, 28, 28, 0.24)',
+                border: '1px solid rgba(248, 113, 113, 0.5)',
                 fontSize: 13,
                 lineHeight: 1.65,
-                color: '#fef3c7',
+                color: '#fee2e2',
               }}
             >
-              <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-                <Sparkles size={14} color="#fde68a" /> {relic.highlightedClue}
+              <div style={{ fontWeight: 800, color: '#fca5a5', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
+                <Sparkles size={13} /> {relic.highlightedClue}
               </div>
-              <div style={{ opacity: 0.9 }}>{relic.forensicNote}</div>
+              <div style={{ opacity: 0.92 }}>馆长法医注：{relic.forensicNote}</div>
             </div>
           )}
         </div>
       </div>
+
+      {/* Authentic Primary-Source Archival Excerpt Panel */}
+      {primaryExcerpt && (showArchive || defaultShowArchive) && (
+        <div
+          style={{
+            padding: '16px 20px',
+            background: 'var(--stage-panel-alt)',
+            borderTop: '1px solid var(--stage-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#7d352b', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <BookOpenCheck size={14} /> 一手原始文献 / 实证档案摘录 · {primaryExcerpt.sourceTitle}
+            </div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 11.2, color: 'var(--stage-sub)' }}>
+              {verifiedDate && <span className="font-mono">✓ 人工核验日期：{verifiedDate}</span>}
+              <a
+                href={primaryExcerpt.referenceUrl}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  color: '#0f766e',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                }}
+              >
+                {paperLabel || '查看原始出处'} <ExternalLink size={11} />
+              </a>
+            </div>
+          </div>
+
+          <blockquote
+            style={{
+              margin: 0,
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: 'var(--stage-panel)',
+              borderLeft: `3.5px solid ${accent}`,
+              fontSize: 12.8,
+              lineHeight: 1.7,
+              color: 'var(--stage-ink)',
+              fontStyle: 'italic',
+            }}
+          >
+            {primaryExcerpt.quote}
+          </blockquote>
+
+          <div
+            className="font-mono"
+            style={{
+              padding: '8px 12px',
+              borderRadius: 9,
+              background: 'rgba(15, 118, 110, 0.08)',
+              border: '1px solid rgba(15, 118, 110, 0.25)',
+              fontSize: 12,
+              color: 'var(--stage-ink)',
+              lineHeight: 1.55,
+            }}
+          >
+            <strong>核心公式 / 实证数据：</strong> {primaryExcerpt.formulaOrData}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

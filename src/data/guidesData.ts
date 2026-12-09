@@ -139,7 +139,7 @@ export const GUIDE_PROFILES: Record<PersonaId, GuideProfile> = {
     id: 'pi',
     name: '赤曜',
     gender: '男',
-    portraitUrl: './art/guides/guide-pi.svg',
+    portraitUrl: './art/guides/guide-pi.jpg',
     englishName: 'CHI YAO · RED TEAM HACKER',
     title: '红队渗透官 · 狐面破盾少年',
     audience: '爱玩挑战 / 攻防与云游戏玩家',

@@ -29,6 +29,8 @@ import { IcebreakerModal } from './components/IcebreakerModal';
 import { CommandPalette, PaletteAction } from './components/CommandPalette';
 import { ShortcutModal } from './components/ShortcutModal';
 import { CuratorWidget } from './components/CuratorWidget';
+import { GuideTourOverlay } from './components/GuideTourOverlay';
+import { GUIDE_CUSTOM_ROUTES, GuideStopTarget } from './data/guideRoutesData';
 import { museumAudio } from './engines/audio';
 import { museumSoundscape, SoundZone } from './engines/ambientSoundscape';
 
@@ -126,6 +128,11 @@ export const App: React.FC = () => {
   const [showPalette, setShowPalette] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [activeTour, setActiveTour] = useState<{ id: TourId; step: number } | null>(null);
+  const [guideTour, setGuideTour] = useState<{
+    active: boolean;
+    stopIndex: number;
+    beat: 'intro' | 'interact' | 'outro';
+  }>({ active: false, stopIndex: 0, beat: 'intro' });
   const [arenaScore, setArenaScore] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [guideCheer, setGuideCheer] = useState<string | null>(null);
@@ -149,7 +156,17 @@ export const App: React.FC = () => {
     } catch {
       // ignore
     }
-    setRoute(guideFromExterior ? { view: 'prologue' } : { view: 'atrium' });
+    if (guideFromExterior) {
+      setGuideTour({ active: false, stopIndex: -1, beat: 'intro' });
+      setRoute({ view: 'prologue' });
+    } else if (next !== 'none') {
+      setActiveTour(null);
+      setGuideTour({ active: true, stopIndex: -1, beat: 'intro' });
+      setRoute({ view: 'atrium' });
+    } else {
+      setGuideTour({ active: false, stopIndex: -1, beat: 'intro' });
+      setRoute({ view: 'atrium' });
+    }
   }, [guideFromExterior]);
 
   // Sync procedural 4-Wing Ambient Soundscape with current location
@@ -248,6 +265,7 @@ export const App: React.FC = () => {
         if (selectedGuide !== 'none') {
           const cheers = GUIDE_PROFILES[selectedGuide].stampCheers;
           setGuideCheer(cheers[next.size % cheers.length]);
+          setGuideTour((gt) => (gt.active ? { ...gt, beat: 'outro' } : gt));
         }
         return next;
       });
@@ -276,8 +294,30 @@ export const App: React.FC = () => {
 
   const startTour = useCallback((tourId: TourId) => {
     const first = GUIDED_TOURS[tourId].stops[0];
+    setGuideTour((g) => ({ ...g, active: false }));
     setActiveTour({ id: tourId, step: 0 });
     setRoute(first.target);
+  }, []);
+
+  const startGuideCustomRoute = useCallback(
+    (guideOverride?: GuideSelection) => {
+      const g = guideOverride ?? selectedGuide;
+      if (g === 'none') {
+        setRoute({ view: 'atrium' });
+        return;
+      }
+      // Always arrive at the 3D Atrium FIRST so the guide introduces the Atrium's features
+      // and explains Free-Roam vs Guided Route before leading Stop 1!
+      setActiveTour(null);
+      setGuideTour({ active: true, stopIndex: -1, beat: 'intro' });
+      setRoute({ view: 'atrium' });
+    },
+    [selectedGuide],
+  );
+
+  const goToGuideStop = useCallback((nextIndex: number, target: GuideStopTarget) => {
+    setGuideTour({ active: true, stopIndex: nextIndex, beat: 'intro' });
+    setRoute(target);
   }, []);
 
   const handleExteriorEnter = (dest: ExteriorDestination) => {
@@ -504,6 +544,19 @@ export const App: React.FC = () => {
 
           {/* Right: Clean Functional Pills */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {selectedGuide !== 'none' && !guideTour.active && (
+              <button
+                className="nav-pill active"
+                onClick={() => {
+                  museumAudio.chime();
+                  startGuideCustomRoute();
+                }}
+                title={`跟随 ${GUIDE_PROFILES[selectedGuide].name} 开启专属 5 站剧情路线`}
+              >
+                <Compass size={14} /> 跟随{GUIDE_PROFILES[selectedGuide].name}带路
+              </button>
+            )}
+
             <button
               className="nav-pill"
               onClick={() => {
@@ -511,7 +564,7 @@ export const App: React.FC = () => {
                 setGuideFromExterior(false);
                 setRoute({ view: 'guides' });
               }}
-              title="更换专属 3D 导游或切换静默漫游"
+              title="更换专属动漫导游或切换静默漫游"
             >
               <UserCheck size={14} />{' '}
               {selectedGuide === 'none' ? t.topGuidePick : `${t.topGuidePrefix}${GUIDE_PROFILES[selectedGuide].name}`}
@@ -691,7 +744,14 @@ export const App: React.FC = () => {
               selectedGuide={selectedGuide}
               autoVoice={autoVoiceOn}
               onToggleAutoVoice={toggleAutoVoice}
-              onEnterAtrium={() => setRoute({ view: 'atrium' })}
+              onStartGuideRoute={() => startGuideCustomRoute()}
+              onEnterAtrium={() => {
+                if (selectedGuide !== 'none') {
+                  startGuideCustomRoute(selectedGuide);
+                } else {
+                  setRoute({ view: 'atrium' });
+                }
+              }}
               onStartJudgeTour={() => startTour('judge')}
               onBackToGuides={() => {
                 setGuideFromExterior(true);
@@ -811,6 +871,7 @@ export const App: React.FC = () => {
               onOpenCourtroom={() => setRoute({ view: 'courtroom' })}
               isCurated={studioItems.some((x) => x.kind === 'exhibit' && x.id === route.id)}
               onToggleCurate={() => toggleStudioItem({ kind: 'exhibit', id: route.id })}
+              hasGuidedOverlay={guideTour.active && selectedGuide !== 'none'}
             >
               {renderExhibitBody(route.id)}
             </ExhibitShell>
@@ -887,7 +948,31 @@ export const App: React.FC = () => {
         />
       )}
 
-      {!zenMode && route.view !== 'exterior' && route.view !== 'guides' && route.view !== 'prologue' && (
+      {!zenMode &&
+        route.view !== 'exterior' &&
+        route.view !== 'guides' &&
+        route.view !== 'prologue' &&
+        guideTour.active &&
+        selectedGuide !== 'none' && (
+          <GuideTourOverlay
+            guideId={selectedGuide}
+            stopIndex={guideTour.stopIndex}
+            stageBeat={guideTour.beat}
+            autoVoice={autoVoiceOn}
+            onGoToStop={goToGuideStop}
+            onFinishTour={() => {
+              setGuideTour((g) => ({ ...g, active: false }));
+              setRoute({ view: 'passport' });
+            }}
+            onExitGuidedMode={() => setGuideTour((g) => ({ ...g, active: false }))}
+          />
+        )}
+
+      {!zenMode &&
+        route.view !== 'exterior' &&
+        route.view !== 'guides' &&
+        route.view !== 'prologue' &&
+        !guideTour.active && (
         <CuratorWidget
           selectedGuide={selectedGuide}
           autoVoice={autoVoiceOn}

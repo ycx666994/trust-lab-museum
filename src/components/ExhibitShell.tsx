@@ -1,29 +1,48 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  BookOpen,
-  Box,
+  BookOpenCheck,
   CheckCircle2,
+  Compass,
   ExternalLink,
-  FileText,
   Flame,
   FlaskConical,
   Gavel,
+  GraduationCap,
+  Lock,
   MessageCircle,
   ShieldCheck,
-  Sliders,
+  Sparkles,
 } from 'lucide-react';
 import { EXHIBIT_LIST, ExhibitId, ExhibitInfo } from '../data/museumData';
 import { PROVENANCE } from '../data/provenance';
 import { COURT_CASES, INFAMY_TOMBSTONES } from '../data/museum3Data';
 import { TALKING_DEFENSES } from '../data/redPenData';
 import { EXHIBIT_RELICS } from '../data/relicData';
-import { ArtifactViewer3D } from './ArtifactViewer3D';
-import { RelicVitrineCard } from './RelicVitrineCard';
 import { museumAudio } from '../engines/audio';
+
+export type ExhibitDepth = 'casual' | 'explorer' | 'researcher';
+
+const DEPTH_STORAGE_KEY = 'trustlab.v14.exhibit_depth';
+
+const ExhibitDepthContext = createContext<ExhibitDepth>('explorer');
+
+export function useExhibitDepth(): ExhibitDepth {
+  return useContext(ExhibitDepthContext);
+}
+
+const DEPTH_META: {
+  id: ExhibitDepth;
+  label: string;
+  color: string;
+  icon: React.ReactNode;
+}[] = [
+  { id: 'casual', label: '大众趣味', color: '#059669', icon: <Sparkles size={12} /> },
+  { id: 'explorer', label: '进阶探索', color: '#b45309', icon: <Compass size={12} /> },
+  { id: 'researcher', label: '专家科研', color: '#0f766e', icon: <GraduationCap size={12} /> },
+];
 
 interface ExhibitShellProps {
   exhibit: ExhibitInfo;
@@ -35,9 +54,17 @@ interface ExhibitShellProps {
   onOpenCourtroom: () => void;
   isCurated?: boolean;
   onToggleCurate?: () => void;
+  hasGuidedOverlay?: boolean;
   children: React.ReactNode;
 }
 
+/**
+ * ExhibitShell 4.0 — Borderless 4-Band Editorial Exhibition Architecture
+ * Inspired by The Pudding, NYT Interactive, and Digital Palace Museum special exhibitions:
+ * Eliminates rounded card soup and cluttered toolbars in favor of alternating full-bleed
+ * editorial bands (Xuan-Paper Hero -> Obsidian Interactive Stage -> Silk-Scroll Primary Archive
+ * -> Curatorial Exit & Specimen Debate) separated by crisp hairline rules and generous whitespace.
+ */
 export const ExhibitShell: React.FC<ExhibitShellProps> = ({
   exhibit,
   isStamped,
@@ -48,598 +75,681 @@ export const ExhibitShell: React.FC<ExhibitShellProps> = ({
   onOpenCourtroom,
   isCurated,
   onToggleCurate,
+  hasGuidedOverlay = false,
   children,
 }) => {
-  const [act, setAct] = useState<1 | 2 | 3>(2);
-  const [showVoyager, setShowVoyager] = useState(false);
-  const [showProvenance, setShowProvenance] = useState(false);
-  const [showTalking, setShowTalking] = useState(false);
+  const [depth, setDepth] = useState<ExhibitDepth>(() => {
+    try {
+      const saved = localStorage.getItem(DEPTH_STORAGE_KEY) as ExhibitDepth | null;
+      if (saved === 'casual' || saved === 'explorer' || saved === 'researcher') return saved;
+    } catch {
+      // ignore
+    }
+    return 'explorer';
+  });
+
+  const [room, setRoom] = useState<1 | 2>(1);
   const [talkingReply, setTalkingReply] = useState<string | null>(null);
+
+  // Reset to Room 1 whenever switching to a different exhibit
+  useEffect(() => {
+    setRoom(1);
+    setTalkingReply(null);
+  }, [exhibit.id]);
+
+  const enterRoom = (target: 1 | 2) => {
+    if (target === 2 && !isStamped) {
+      museumAudio.alert();
+      return;
+    }
+    museumAudio.chime();
+    setRoom(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSetDepth = (next: ExhibitDepth) => {
+    museumAudio.click();
+    setDepth(next);
+    try {
+      localStorage.setItem(DEPTH_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
 
   const idx = EXHIBIT_LIST.findIndex((e) => e.id === exhibit.id);
   const prevEx = EXHIBIT_LIST[(idx - 1 + EXHIBIT_LIST.length) % EXHIBIT_LIST.length];
   const nextEx = EXHIBIT_LIST[(idx + 1) % EXHIBIT_LIST.length];
   const prov = PROVENANCE[exhibit.id];
+  const relic = EXHIBIT_RELICS[exhibit.id];
   const talk = TALKING_DEFENSES[exhibit.id];
   const relTomb = INFAMY_TOMBSTONES.find((t) => t.id === prov.relatedTombstoneId);
   const relCourt = COURT_CASES[prov.relatedCourtCaseIdx];
 
   return (
-    <div className="museum-container">
-      {/* Top Exhibit Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-          marginBottom: 20,
-        }}
-      >
-        <button
-          className="btn-glass"
-          style={{ padding: '8px 15px', fontSize: 13 }}
-          onClick={() => {
-            museumAudio.click();
-            onBack();
-          }}
-        >
-          <ArrowLeft size={15} /> 返回中庭导览图
-        </button>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            className={`nav-pill ${showTalking ? 'active' : ''}`}
-            onClick={() => {
-              museumAudio.click();
-              setShowTalking((v) => !v);
-            }}
-          >
-            <MessageCircle size={14} color="#f59e0b" /> 听标本自辩
-          </button>
-
-          <button
-            className={`nav-pill ${showVoyager ? 'active' : ''}`}
-            onClick={() => {
-              museumAudio.click();
-              setShowVoyager((v) => !v);
-            }}
-          >
-            <Box size={14} /> 360° 标本检视台
-          </button>
-
-          <button
-            className={`nav-pill ${showProvenance ? 'active' : ''}`}
-            onClick={() => {
-              museumAudio.click();
-              setShowProvenance((v) => !v);
-            }}
-          >
-            <FileText size={14} /> 溯源卷宗 ({prov.catalogCode})
-          </button>
-
-          {onToggleCurate && (
-            <button
-              className={`nav-pill ${isCurated ? 'active' : ''}`}
-              onClick={() => {
-                museumAudio.click();
-                onToggleCurate();
-              }}
-            >
-              {isCurated ? '★ 已入微展' : '☆ 收入微展'}
-            </button>
-          )}
-
-          {isStamped ? (
-            <span className="stamp-seal">
-              <CheckCircle2 size={14} /> 已盖章
-            </span>
-          ) : (
-            <button
-              className="nav-pill"
-              onClick={() => onStamp(exhibit.id)}
-              title="完成互动体验后将自动盖章，也可手动盖章"
-            >
-              未盖章 · 点击认证
-            </button>
-          )}
-          <button
-            className="nav-pill"
-            onClick={() => {
-              museumAudio.chime();
-              onNavigate(prevEx.id);
-            }}
-          >
-            ← {prevEx.number}
-          </button>
-          <button
-            className="nav-pill"
-            onClick={() => {
-              museumAudio.chime();
-              onNavigate(nextEx.id);
-            }}
-          >
-            {nextEx.number} →
-          </button>
-        </div>
-      </div>
-
-      {/* Exhibit Header Vitrine */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="vitrine-panel"
-        style={{
-          padding: '22px 26px',
-          marginBottom: 18,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 20,
-          flexWrap: 'wrap',
-          borderColor: `${exhibit.accent}44`,
-        }}
-      >
+    <ExhibitDepthContext.Provider value={depth}>
+      <article style={{ position: 'relative', paddingBottom: hasGuidedOverlay ? 140 : 0 }}>
+        {/* Hairline 2-Room Progression Indicator */}
         <div
-          onClick={() => {
-            museumAudio.click();
-            setShowVoyager((v) => !v);
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 2.5,
+            zIndex: 65,
+            background: 'rgba(125, 53, 43, 0.12)',
+            pointerEvents: 'none',
           }}
-          style={{ cursor: 'pointer' }}
-          title="点击展开 360° 交互检视台"
         >
-          <ArtifactViewer3D shape={exhibit.artifactShape} accent={exhibit.accent} size={88} />
+          <div
+            style={{
+              width: room === 2 ? '100%' : isStamped ? '65%' : '35%',
+              height: '100%',
+              background: `linear-gradient(90deg, #7d352b, ${exhibit.accent})`,
+              transition: 'width 0.35s ease',
+            }}
+          />
         </div>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
-            <span
-              className="font-mono"
-              style={{
-                fontSize: 11.5,
-                fontWeight: 700,
-                color: exhibit.accent,
-                padding: '3px 10px',
-                borderRadius: 999,
-                background: `${exhibit.accent}1c`,
-                border: `1px solid ${exhibit.accent}44`,
-              }}
-            >
-              SPECIMEN {exhibit.number} · {exhibit.englishTitle}
-            </span>
-            <span className="museum-badge">{exhibit.wing} 区展品</span>
-          </div>
-          <h1 className="font-serif" style={{ margin: '0 0 6px', fontSize: 'clamp(24px, 3vw, 32px)' }}>
-            {exhibit.title}
-          </h1>
-          <p style={{ margin: 0, fontSize: 14.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-            {exhibit.plainSummary}
-          </p>
-        </div>
-      </motion.div>
 
-      {/* Expandable Talking Specimen Defense (Google Arts & Culture style) */}
-      {showTalking && (
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="vitrine-panel"
-          style={{ padding: 20, marginBottom: 18, borderColor: 'rgba(245, 158, 11, 0.45)' }}
+        {/* BAND 1: Full-Bleed Warm Xuan-Paper Editorial Header & 2-Room Doorway Switcher */}
+        <section
+          style={{
+            background: 'var(--stage-panel)',
+            borderBottom: '1px solid var(--stage-border)',
+            padding: '18px 24px 28px',
+          }}
         >
-          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', marginBottom: 14 }}>
+          <div style={{ maxWidth: 1080, margin: '0 auto' }}>
+            {/* Minimal Hairline Navigation Strip */}
             <div
               style={{
-                width: 48,
-                height: 48,
-                borderRadius: 14,
-                background: 'rgba(245,158,11,0.14)',
-                border: '1px solid rgba(245,158,11,0.4)',
-                display: 'grid',
-                placeItems: 'center',
-                fontSize: 26,
-                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+                paddingBottom: 16,
+                marginBottom: 20,
+                borderBottom: '1px solid var(--stage-border)',
               }}
             >
-              {talk.avatar}
-            </div>
-            <div>
-              <div style={{ fontSize: 12, color: '#f59e0b', fontWeight: 700, marginBottom: 4 }}>
-                TALKING SPECIMEN · 「{talk.speakerName}」开口喊冤：
-              </div>
-              <div style={{ fontSize: 14.5, lineHeight: 1.7 }}>
-                {talkingReply || talk.openingExcuse}
-              </div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {talk.rebuttals.map((r) => (
               <button
-                key={r.question}
-                className="btn-glass"
-                style={{ padding: '7px 14px', fontSize: 12.5 }}
+                type="button"
                 onClick={() => {
-                  museumAudio.chime();
-                  setTalkingReply(`【你反问】${r.question}\n【${talk.speakerName}回应】${r.reply}`);
+                  museumAudio.click();
+                  onBack();
                 }}
-              >
-                💬 反问：{r.question}
-              </button>
-            ))}
-          </div>
-        </motion.div>
-      )}
-
-      {/* Expandable Smithsonian Voyager 3D Inspector */}
-      {showVoyager && (
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          style={{ marginBottom: 18 }}
-        >
-          <ArtifactViewer3D
-            shape={exhibit.artifactShape}
-            accent={exhibit.accent}
-            size={380}
-            interactive
-            hotspots={prov.hotspots}
-          />
-        </motion.div>
-      )}
-
-      {/* Expandable Structured Provenance Dossier (s010s paradigm) */}
-      {showProvenance && (
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="vitrine-panel"
-          style={{
-            padding: 20,
-            marginBottom: 18,
-            borderColor: 'var(--border-brass)',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-            gap: 16,
-          }}
-        >
-          <div>
-            <div className="font-mono" style={{ fontSize: 11, color: 'var(--brass)', fontWeight: 700, marginBottom: 4 }}>
-              ACADEMIC PROVENANCE · 原始学术出处 ({prov.catalogCode})
-            </div>
-            <div style={{ fontSize: 14.5, fontWeight: 700, marginBottom: 4 }}>{prov.primaryPaper.title}</div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              {prov.primaryPaper.authors} · {prov.primaryPaper.venue} ({prov.primaryPaper.year})
-            </div>
-            <div className="font-mono" style={{ fontSize: 11.5, color: '#38bdf8', marginTop: 4 }}>
-              ID: {prov.primaryPaper.identifier}
-            </div>
-          </div>
-
-          <div>
-            <div className="font-mono" style={{ fontSize: 11, color: '#f59e0b', fontWeight: 700, marginBottom: 4 }}>
-              INCIDENT RECORD · 真实事故来源
-            </div>
-            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>
-              {prov.realWorldIncident.title}（{prov.realWorldIncident.date}）
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              {prov.realWorldIncident.summary}
-            </div>
-          </div>
-
-          <div>
-            <div className="font-mono" style={{ fontSize: 11, color: '#34d399', fontWeight: 700, marginBottom: 4 }}>
-              WHITE-BOX ENGINE · 本地计算与验证口径
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              {prov.engineBasis}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-              适用边界：{prov.verificationScope}
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      {/* 3-Act Curatorial Stepper */}
-      <div className="act-stepper">
-        <button
-          className={`act-tab ${act === 1 ? 'active' : ''}`}
-          onClick={() => {
-            museumAudio.click();
-            setAct(1);
-          }}
-        >
-          <span className="act-num">01</span>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <BookOpen size={14} /> 真实事故档案
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-              15 秒看懂 AI 怎么在现实中翻车
-            </div>
-          </div>
-        </button>
-
-        <button
-          className={`act-tab ${act === 2 ? 'active' : ''}`}
-          onClick={() => {
-            museumAudio.click();
-            setAct(2);
-          }}
-        >
-          <span className="act-num">02</span>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Sliders size={14} /> 交互式拆解装置
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-              零门槛亲手触发故障并验证
-            </div>
-          </div>
-        </button>
-
-        <button
-          className={`act-tab ${act === 3 ? 'active' : ''}`}
-          onClick={() => {
-            museumAudio.click();
-            setAct(3);
-          }}
-        >
-          <span className="act-num">03</span>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-              {exhibit.hasResearchLab ? <FlaskConical size={14} /> : <ShieldCheck size={14} />}
-              {exhibit.hasResearchLab ? '自主科研工作台 (硬核)' : '防骗验真法则 & 清单'}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-              {exhibit.hasResearchLab ? '进入完整论文级参数实验室' : '带走可落地的检测清单'}
-            </div>
-          </div>
-        </button>
-      </div>
-
-      {/* ACT 1: 看 · 镇馆证物与事故现场 */}
-      {act === 1 && (
-        <motion.div
-          key="act1"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="vitrine-panel"
-          style={{ padding: 26 }}
-        >
-          <RelicVitrineCard relic={EXHIBIT_RELICS[exhibit.id]} accent={exhibit.accent} />
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-            <AlertTriangle size={18} color="#d97706" />
-            <span className="font-mono" style={{ fontSize: 12, color: '#b45309', fontWeight: 700 }}>
-              INCIDENT ARCHIVE · {exhibit.incident.year} · {exhibit.incident.caseName}
-            </span>
-          </div>
-
-          <h2 className="font-serif" style={{ margin: '0 0 14px', fontSize: 24, lineHeight: 1.4 }}>
-            {exhibit.incident.headline}
-          </h2>
-
-          <p style={{ fontSize: 15.5, lineHeight: 1.85, color: 'var(--text-secondary)', margin: '0 0 20px' }}>
-            {exhibit.incident.story}
-          </p>
-
-          <div
-            style={{
-              padding: '14px 18px',
-              borderRadius: 12,
-              background: 'rgba(239, 68, 68, 0.08)',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
-              marginBottom: 24,
-            }}
-          >
-            <div style={{ fontSize: 12, color: '#ef4444', fontWeight: 700, marginBottom: 4 }}>
-              真实代价 · WHY IT MATTERS
-            </div>
-            <div style={{ fontSize: 14.5 }}>{exhibit.incident.cost}</div>
-          </div>
-
-          <button
-            className="btn-brass"
-            onClick={() => {
-              museumAudio.chime();
-              setAct(2);
-            }}
-          >
-            进入交互装置 · 亲自复现它 <ArrowRight size={16} />
-          </button>
-        </motion.div>
-      )}
-
-      {/* ACT 2 */}
-      {act === 2 && (
-        <motion.div key="act2" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12,
-              padding: '13px 18px',
-              marginBottom: 16,
-              borderRadius: 14,
-              background: `${exhibit.accent}12`,
-              border: `1px solid ${exhibit.accent}38`,
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: exhibit.accent, marginBottom: 2 }}>
-                参观任务：{exhibit.mission.title}
-              </div>
-              <div style={{ fontSize: 13.5 }}>{exhibit.mission.goal}</div>
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', maxWidth: 380 }}>
-              提示：{exhibit.mission.hint}
-            </div>
-          </div>
-
-          <div className="vitrine-panel" style={{ padding: 24 }}>
-            {children}
-          </div>
-        </motion.div>
-      )}
-
-      {/* ACT 3 */}
-      {act === 3 && (
-        <motion.div
-          key="act3"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
-        >
-          {exhibit.hasResearchLab && exhibit.researchLabPath && (
-            <div className="vitrine-panel" style={{ padding: 18 }}>
-              <div
                 style={{
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                  marginBottom: 14,
+                  gap: 6,
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--stage-ink)',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: 0,
                 }}
               >
-                <div>
-                  <div style={{ fontSize: 12, color: 'var(--brass)', fontWeight: 700 }}>
-                    AUTONOMOUS RESEARCH WORKBENCH · 自主科研成果原版工作台
-                  </div>
-                  <div style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>
-                    {exhibit.researchLabTitle}
-                  </div>
-                </div>
-                <a
-                  href={exhibit.researchLabPath}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-glass"
-                  style={{ textDecoration: 'none', padding: '7px 14px', fontSize: 12.5 }}
-                >
-                  新标签全屏打开 <ExternalLink size={14} />
-                </a>
-              </div>
-              <div
-                style={{
-                  width: '100%',
-                  height: '74vh',
-                  minHeight: 580,
-                  borderRadius: 12,
-                  overflow: 'hidden',
-                  border: '1px solid var(--border-subtle)',
-                  background: '#080b12',
-                }}
-              >
-                <iframe
-                  src={exhibit.researchLabPath}
-                  title={exhibit.researchLabTitle}
-                  style={{ width: '100%', height: '100%', border: 'none' }}
-                />
-              </div>
-            </div>
-          )}
+                <ArrowLeft size={15} /> 返回博物馆大厅
+              </button>
 
-          <div className="vitrine-panel" style={{ padding: 26 }}>
-            <div style={{ fontSize: 12, color: '#34d399', fontWeight: 700, marginBottom: 6 }}>
-              FIELD AUDIT CHECKLIST · 离馆可带走的实战防骗清单
-            </div>
-            <h3 className="font-serif" style={{ margin: '0 0 10px', fontSize: 22 }}>
-              {exhibit.takeaway.ruleName}
-            </h3>
-            <p style={{ margin: '0 0 18px', fontSize: 15, color: 'var(--text-secondary)' }}>
-              {exhibit.takeaway.oneLiner}
-            </p>
-            <div style={{ display: 'grid', gap: 10 }}>
-              {exhibit.takeaway.checklist.map((item, i) => (
-                <div
-                  key={i}
+              {/* 2-Room Doorway Progression Stepper */}
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => enterRoom(1)}
                   style={{
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 12,
-                    padding: '12px 15px',
-                    borderRadius: 10,
-                    background: 'rgba(52, 211, 153, 0.08)',
-                    border: '1px solid rgba(52, 211, 153, 0.25)',
-                    fontSize: 14,
+                    gap: 6,
+                    padding: '5px 13px',
+                    borderRadius: 999,
+                    border: `1.5px solid ${room === 1 ? '#7d352b' : 'var(--stage-border)'}`,
+                    background: room === 1 ? '#7d352b' : 'transparent',
+                    color: room === 1 ? '#fff8ee' : 'var(--stage-ink)',
+                    fontSize: 12.2,
+                    fontWeight: 800,
+                    cursor: 'pointer',
                   }}
                 >
-                  <CheckCircle2 size={17} color="#34d399" style={{ flexShrink: 0 }} />
-                  <span>{item}</span>
+                  01 · 亲手体验展间
+                </button>
+                <span style={{ opacity: 0.35, fontSize: 12 }}>→</span>
+                <button
+                  type="button"
+                  onClick={() => enterRoom(2)}
+                  title={isStamped ? '进入第二展间：真实档案揭秘与防坑复盘' : '请先完成第一展间的互动体验，完成后自动解锁第二展间'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '5px 13px',
+                    borderRadius: 999,
+                    border: `1.5px solid ${room === 2 ? '#0f766e' : isStamped ? '#059669' : 'var(--stage-border)'}`,
+                    background: room === 2 ? '#0f766e' : isStamped ? 'rgba(5,150,105,0.1)' : 'transparent',
+                    color: room === 2 ? '#fff8ee' : isStamped ? '#059669' : 'var(--stage-sub)',
+                    fontSize: 12.2,
+                    fontWeight: 800,
+                    opacity: isStamped ? 1 : 0.65,
+                    cursor: isStamped ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  {isStamped ? <CheckCircle2 size={13} /> : <Lock size={12} />}
+                  02 · 档案复盘展间
+                </button>
+              </div>
+
+              {/* Editorial Depth Switcher + Prev/Next */}
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12, fontSize: 12.2 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                  {DEPTH_META.map((m) => {
+                    const active = depth === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => handleSetDepth(m.id)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          background: 'none',
+                          border: 'none',
+                          borderBottom: `2px solid ${active ? m.color : 'transparent'}`,
+                          padding: '3px 1px',
+                          fontSize: 12,
+                          fontWeight: active ? 800 : 500,
+                          color: active ? m.color : 'var(--stage-sub)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {m.icon} {m.label}
+                      </button>
+                    );
+                  })}
                 </div>
-              ))}
+                {onToggleCurate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      museumAudio.click();
+                      onToggleCurate();
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: isCurated ? '#b45309' : 'var(--stage-sub)',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    {isCurated ? '★' : '☆'}
+                  </button>
+                )}
+                {!hasGuidedOverlay && (
+                  <>
+                    <span style={{ opacity: 0.25 }}>|</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        museumAudio.chime();
+                        onNavigate(prevEx.id);
+                      }}
+                      style={{ background: 'none', border: 'none', color: 'var(--stage-ink)', cursor: 'pointer', fontWeight: 600, padding: 0 }}
+                    >
+                      ← {prevEx.number}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        museumAudio.chime();
+                        onNavigate(nextEx.id);
+                      }}
+                      style={{ background: 'none', border: 'none', color: 'var(--stage-ink)', cursor: 'pointer', fontWeight: 600, padding: 0 }}
+                    >
+                      {nextEx.number} →
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Editorial Masthead Typography */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(240px, 0.65fr)', gap: 36, alignItems: 'end' }}>
+              <div>
+                <div className="font-mono" style={{ fontSize: 11.5, letterSpacing: '0.18em', color: '#7d352b', fontWeight: 800, marginBottom: 10 }}>
+                  EXHIBITION {exhibit.number} · {exhibit.englishTitle} · {prov.catalogCode}
+                </div>
+                <h1
+                  className="font-serif"
+                  style={{
+                    margin: '0 0 14px',
+                    fontSize: 'clamp(32px, 4.4vw, 48px)',
+                    lineHeight: 1.18,
+                    color: 'var(--stage-ink)',
+                    letterSpacing: '-0.01em',
+                  }}
+                >
+                  {exhibit.title}
+                </h1>
+                <p
+                  className="font-serif"
+                  style={{
+                    margin: '0 0 12px',
+                    fontSize: 'clamp(17px, 2vw, 21px)',
+                    lineHeight: 1.5,
+                    color: '#7d352b',
+                    fontWeight: 700,
+                  }}
+                >
+                  「{exhibit.hookQuestion}」
+                </p>
+                <p style={{ margin: 0, fontSize: 15, lineHeight: 1.8, color: 'var(--stage-sub)', maxWidth: 660 }}>
+                  {exhibit.plainSummary}
+                </p>
+              </div>
+
+              {/* Right Editorial Marginalia: Primary Reference & Underground Lab Link */}
+              <div
+                style={{
+                  borderLeft: `2px solid ${exhibit.accent}`,
+                  paddingLeft: 18,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div className="font-mono" style={{ fontSize: 10.5, color: 'var(--stage-sub)', letterSpacing: '0.12em' }}>
+                  PRIMARY ARCHIVE · {prov.verifiedDate} 人工核验
+                </div>
+                <div style={{ fontSize: 13.2, fontWeight: 700, color: 'var(--stage-ink)', lineHeight: 1.5 }}>
+                  {prov.primaryPaper.title}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--stage-sub)' }}>
+                  {prov.primaryPaper.venue} ({prov.primaryPaper.year}) · {prov.primaryPaper.identifier}
+                </div>
+                {exhibit.hasResearchLab && exhibit.researchLabPath && (
+                  <a
+                    href={exhibit.researchLabPath}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      marginTop: 4,
+                      fontSize: 12.5,
+                      fontWeight: 800,
+                      color: '#0f766e',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <FlaskConical size={14} /> 前往地下自主科研工作台 <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
             </div>
           </div>
-        </motion.div>
-      )}
+        </section>
 
-      {/* Curatorial Pull-Through Narrative Thread (Palace Museum / British Museum continuity!) */}
-      <div
-        style={{
-          marginTop: 22,
-          padding: 20,
-          borderRadius: 16,
-          background: 'rgba(212, 175, 55, 0.06)',
-          border: '1px solid var(--border-brass)',
-        }}
-      >
-        <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--brass)', marginBottom: 12 }}>
-          CURATORIAL THREAD · 看完这件去哪逛？（策展叙事牵引）
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
-          {relTomb && (
-            <button
-              onClick={() => {
-                museumAudio.chime();
-                onOpenInfamy();
-              }}
-              className="vitrine-card"
-              style={{ padding: 14, textAlign: 'left', cursor: 'pointer', color: 'inherit' }}
-            >
-              <div style={{ fontSize: 11.5, color: '#f59e0b', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-                <Flame size={13} /> 关联真实翻车墓碑
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 700 }}>{relTomb.emoji} {relTomb.title}</div>
-            </button>
-          )}
-
-          {relCourt && (
-            <button
-              onClick={() => {
-                museumAudio.chime();
-                onOpenCourtroom();
-              }}
-              className="vitrine-card"
-              style={{ padding: 14, textAlign: 'left', cursor: 'pointer', color: 'inherit' }}
-            >
-              <div style={{ fontSize: 11.5, color: '#ef4444', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-                <Gavel size={13} /> 关联审讯法庭实战
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 700 }}>{relCourt.suspectEmoji} {relCourt.title}</div>
-            </button>
-          )}
-
-          <button
-            onClick={() => {
-              museumAudio.chime();
-              onNavigate(nextEx.id);
+        {/* ROOM 1: Full-Bleed Obsidian Interactive Theater (No spoilers below!) */}
+        {room === 1 && (
+          <section
+            style={{
+              background: 'radial-gradient(circle at 50% 0%, #241b15 0%, #120e0b 68%)',
+              color: '#f5ead8',
+              padding: '38px 24px 48px',
+              minHeight: 'calc(100vh - 280px)',
             }}
-            className="vitrine-card"
-            style={{ padding: 14, textAlign: 'left', cursor: 'pointer', color: 'inherit', borderColor: `${nextEx.accent}55` }}
           >
-            <div style={{ fontSize: 11.5, color: nextEx.accent, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-              下一站递进展品 <ArrowRight size={13} />
+            <div style={{ maxWidth: 1080, margin: '0 auto' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 10, marginBottom: 22 }}>
+                <div>
+                  <span className="font-mono" style={{ fontSize: 11, color: '#f2d57e', letterSpacing: '0.16em', fontWeight: 800 }}>
+                    ROOM 01 · INTERACTIVE EXHIBITION STAGE
+                  </span>
+                  <h2 className="font-serif" style={{ margin: '4px 0 0', fontSize: 22, color: '#fff8ee' }}>
+                    {exhibit.mission.title}
+                  </h2>
+                </div>
+                <span style={{ fontSize: 12.8, color: 'rgba(245, 232, 212, 0.72)' }}>
+                  {exhibit.mission.goal}
+                </span>
+              </div>
+
+              {children}
+
+              {/* Doorway to Room 2 — Locked until Room 1 interactive challenge is completed! */}
+              <div
+                style={{
+                  marginTop: 34,
+                  paddingTop: 22,
+                  borderTop: '1px solid rgba(242, 213, 126, 0.22)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 14,
+                }}
+              >
+                {isStamped ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <CheckCircle2 size={20} color="#34d399" />
+                      <div>
+                        <div style={{ fontSize: 14.5, fontWeight: 800, color: '#6ee7b7' }}>
+                          第一展间已完成！第二展间「真实档案揭秘与防坑复盘」已解锁
+                        </div>
+                        <div style={{ fontSize: 12.2, color: 'rgba(245,232,212,0.7)' }}>
+                          推开下方门禁，查阅一手顶会论文原文、真实事故代价与 AI 标本现场狡辩。
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-brass"
+                      style={{ padding: '11px 24px', fontSize: 14 }}
+                      onClick={() => enterRoom(2)}
+                    >
+                      步入第二展间：档案揭秘与复盘 <ArrowRight size={15} />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Lock size={18} color="#f2d57e" />
+                      <div>
+                        <div style={{ fontSize: 13.8, fontWeight: 700, color: '#fde68a' }}>
+                          第二展间（真实事故档案 · 一手顶会原文 · 防坑铁律）已锁定
+                        </div>
+                        <div style={{ fontSize: 12, color: 'rgba(245,232,212,0.65)' }}>
+                          请先完成上方互动体验，完成后将自动盖章并为您开启第二展间大门。
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStamp(exhibit.id);
+                        setRoom(2);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      style={{
+                        background: 'none',
+                        border: '1px solid rgba(242,213,126,0.35)',
+                        borderRadius: 999,
+                        padding: '6px 14px',
+                        color: 'rgba(245,232,212,0.72)',
+                        fontSize: 11.8,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      评委快速通道 · 直接盖章进入第二展间 →
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>
-              {nextEx.number} · {nextEx.title}
-            </div>
-          </button>
-        </div>
-      </div>
-    </div>
+          </section>
+        )}
+
+        {/* ROOM 2 (UNLOCKED AFTER ROOM 1): Silk-Scroll Primary Archive + Curatorial Exit */}
+        {room === 2 && (
+          <>
+            <section
+              style={{
+                background: 'var(--stage-panel-alt)',
+                borderBottom: '1px solid var(--stage-border)',
+                padding: '44px 24px',
+              }}
+            >
+              <div
+                style={{
+                  maxWidth: 1080,
+                  margin: '0 auto',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                  gap: 40,
+                }}
+              >
+                {/* Left Column: Real-World Incident Narrative */}
+                <div>
+                  <div className="font-mono" style={{ fontSize: 11, color: '#b91c1c', fontWeight: 800, letterSpacing: '0.16em', marginBottom: 8 }}>
+                    ROOM 02 · REAL-WORLD INCIDENT ({exhibit.incident.year})
+                  </div>
+                  <h2 className="font-serif" style={{ margin: '0 0 12px', fontSize: 24, lineHeight: 1.35, color: 'var(--stage-ink)' }}>
+                    {exhibit.incident.headline}
+                  </h2>
+                  <p style={{ margin: '0 0 16px', fontSize: 14.5, lineHeight: 1.85, color: 'var(--stage-sub)' }}>
+                    {exhibit.incident.story}
+                  </p>
+                  <div
+                    style={{
+                      padding: '10px 0',
+                      borderTop: '1px solid var(--stage-border)',
+                      borderBottom: '1px solid var(--stage-border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 13,
+                      color: '#b91c1c',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <AlertTriangle size={15} /> 真实代价：{exhibit.incident.cost}
+                  </div>
+
+                  {/* Relic Key Clues */}
+                  <div style={{ marginTop: 18 }}>
+                    <div className="font-mono" style={{ fontSize: 11, color: '#7d352b', fontWeight: 800, marginBottom: 8 }}>
+                      馆藏证物摘录 · {relic.accessionCode} · {relic.relicTitle}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.2, color: 'var(--stage-ink)', lineHeight: 1.65 }}>
+                      {relic.facsimileBody.map((line, i) => (
+                        <div key={i} style={{ paddingLeft: 12, borderLeft: `2px solid ${exhibit.accent}66` }}>
+                          {line}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Authentic Primary-Source Excerpt Folio */}
+                <div style={{ borderLeft: '1px solid var(--stage-border)', paddingLeft: 28 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                    <span className="font-mono" style={{ fontSize: 11, color: '#0f766e', fontWeight: 800, letterSpacing: '0.14em', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <BookOpenCheck size={14} /> 一手原始文献 / 裁定书摘录
+                    </span>
+                    <a
+                      href={prov.primaryExcerpt.referenceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ fontSize: 11.5, color: '#0f766e', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      核验原始出处 <ExternalLink size={11} />
+                    </a>
+                  </div>
+
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--stage-ink)', marginBottom: 10 }}>
+                    {prov.primaryExcerpt.sourceTitle}
+                  </div>
+
+                  <blockquote
+                    style={{
+                      margin: '0 0 16px',
+                      padding: '14px 18px',
+                      background: 'var(--stage-panel)',
+                      borderLeft: '3px solid #7d352b',
+                      fontSize: 13.5,
+                      lineHeight: 1.78,
+                      color: 'var(--stage-ink)',
+                      fontStyle: 'italic',
+                    }}
+                  >
+                    {prov.primaryExcerpt.quote}
+                  </blockquote>
+
+                  <div
+                    className="font-mono"
+                    style={{
+                      padding: '12px 14px',
+                      background: 'rgba(15, 118, 110, 0.08)',
+                      borderLeft: '3px solid #0f766e',
+                      fontSize: 12.2,
+                      lineHeight: 1.65,
+                      color: 'var(--stage-ink)',
+                      marginBottom: 14,
+                    }}
+                  >
+                    <strong>核心公式 / 实证对照：</strong>
+                    <div style={{ marginTop: 4 }}>{prov.primaryExcerpt.formulaOrData}</div>
+                  </div>
+
+                  <div style={{ fontSize: 12, color: 'var(--stage-sub)', lineHeight: 1.6 }}>
+                    <strong>法医破绽批注：</strong> {relic.highlightedClue} {relic.forensicNote}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Curatorial Exit — Takeaways + Talking Specimen + Next Exhibition */}
+            <section
+              style={{
+                background: 'var(--stage-panel)',
+                padding: '44px 24px 52px',
+              }}
+            >
+              <div style={{ maxWidth: 1080, margin: '0 auto' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 40, marginBottom: 36 }}>
+                  {/* Practical Takeaway */}
+                  <div>
+                    <div className="font-mono" style={{ fontSize: 11, color: '#059669', fontWeight: 800, letterSpacing: '0.16em', marginBottom: 8, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <ShieldCheck size={14} /> 带得走的防坑铁律
+                    </div>
+                    <h3 className="font-serif" style={{ margin: '0 0 8px', fontSize: 22, color: 'var(--stage-ink)' }}>
+                      {exhibit.takeaway.ruleName}
+                    </h3>
+                    <p style={{ margin: '0 0 14px', fontSize: 14, color: 'var(--stage-sub)', lineHeight: 1.7 }}>
+                      {exhibit.takeaway.oneLiner}
+                    </p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                      {exhibit.takeaway.checklist.map((item, i) => (
+                        <div key={i} style={{ display: 'flex', gap: 10, fontSize: 13.5, color: 'var(--stage-ink)', lineHeight: 1.6 }}>
+                          <span className="font-mono" style={{ color: '#059669', fontWeight: 800 }}>0{i + 1}</span>
+                          <span>{item}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Talking Specimen Debate */}
+                  <div style={{ borderLeft: '1px solid var(--stage-border)', paddingLeft: 28 }}>
+                    <div className="font-mono" style={{ fontSize: 11, color: '#b45309', fontWeight: 800, letterSpacing: '0.16em', marginBottom: 10, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <MessageCircle size={14} /> TALKING SPECIMEN · 听 AI 标本现场狡辩
+                    </div>
+                    <div style={{ fontSize: 14, lineHeight: 1.75, color: 'var(--stage-ink)', marginBottom: 14 }}>
+                      <strong style={{ color: '#b45309' }}>{talk.avatar} 「{talk.speakerName}」：</strong>
+                      {talkingReply || talk.openingExcuse}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                      {talk.rebuttals.map((r) => (
+                        <button
+                          key={r.question}
+                          type="button"
+                          onClick={() => {
+                            museumAudio.chime();
+                            setTalkingReply(r.reply);
+                          }}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 4,
+                            background: 'var(--stage-panel-alt)',
+                            border: '1px solid var(--stage-border)',
+                            color: 'var(--stage-ink)',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          追问：{r.question}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.2 }}>
+                      {relTomb && (
+                        <button
+                          type="button"
+                          onClick={onOpenInfamy}
+                          style={{ background: 'none', border: 'none', color: '#b91c1c', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0 }}
+                        >
+                          <Flame size={13} /> 关联墓碑：{relTomb.title}
+                        </button>
+                      )}
+                      {relCourt && (
+                        <button
+                          type="button"
+                          onClick={onOpenCourtroom}
+                          style={{ background: 'none', border: 'none', color: '#b45309', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0 }}
+                        >
+                          <Gavel size={13} /> 关联法庭：{relCourt.title}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Clean Hairline Back to Room 1 / Next Exhibition Footer */}
+                <div
+                  style={{
+                    paddingTop: 22,
+                    borderTop: '1px solid var(--stage-border)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => enterRoom(1)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--stage-sub)',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: 0,
+                    }}
+                  >
+                    <ArrowLeft size={15} /> 返回第一展间再玩一次
+                  </button>
+
+                  {!hasGuidedOverlay && (
+                    <button
+                      type="button"
+                      className="btn-brass"
+                      style={{ padding: '10px 22px', fontSize: 13.5 }}
+                      onClick={() => {
+                        museumAudio.chime();
+                        onNavigate(nextEx.id);
+                      }}
+                    >
+                      步入下一展馆：{nextEx.number} {nextEx.title} <ArrowRight size={15} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+      </article>
+    </ExhibitDepthContext.Provider>
   );
 };
