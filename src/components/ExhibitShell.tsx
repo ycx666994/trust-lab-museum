@@ -20,7 +20,9 @@ import { EXHIBIT_LIST, ExhibitId, ExhibitInfo } from '../data/museumData';
 import { PROVENANCE } from '../data/provenance';
 import { COURT_CASES, INFAMY_TOMBSTONES } from '../data/museum3Data';
 import { TALKING_DEFENSES } from '../data/redPenData';
+import { EXHIBIT_RELICS } from '../data/relicData';
 import { ArtifactViewer3D } from './ArtifactViewer3D';
+import { RelicVitrineCard } from './RelicVitrineCard';
 import { museumAudio } from '../engines/audio';
 
 interface ExhibitShellProps {
@@ -396,18 +398,20 @@ export const ExhibitShell: React.FC<ExhibitShellProps> = ({
         </button>
       </div>
 
-      {/* ACT 1 */}
+      {/* ACT 1: 看 · 镇馆证物与事故现场 */}
       {act === 1 && (
         <motion.div
           key="act1"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           className="vitrine-panel"
-          style={{ padding: 28 }}
+          style={{ padding: 26 }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-            <AlertTriangle size={18} color="#f59e0b" />
-            <span className="font-mono" style={{ fontSize: 12, color: '#f59e0b', fontWeight: 700 }}>
+          <RelicVitrineCard relic={EXHIBIT_RELICS[exhibit.id]} accent={exhibit.accent} />
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+            <AlertTriangle size={18} color="#d97706" />
+            <span className="font-mono" style={{ fontSize: 12, color: '#b45309', fontWeight: 700 }}>
               INCIDENT ARCHIVE · {exhibit.incident.year} · {exhibit.incident.caseName}
             </span>
           </div>

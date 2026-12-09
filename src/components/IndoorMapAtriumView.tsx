@@ -4,14 +4,13 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Cloud,
   Compass,
   Cpu,
   Flame,
   FlaskConical,
-  Gavel,
   Languages,
   Network,
-  PenTool,
   Sparkles,
 } from 'lucide-react';
 import { EXHIBITS, ExhibitId } from '../data/museumData';
@@ -29,6 +28,7 @@ interface IndoorMapAtriumViewProps {
   onOpenCourtroom: () => void;
   onOpenRedPen: () => void;
   onOpenRogue: () => void;
+  onOpenCloudGames: () => void;
   onOpenMachine: () => void;
   onOpenVault: () => void;
 }
@@ -68,6 +68,7 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
   onOpenCourtroom,
   onOpenRedPen,
   onOpenRogue,
+  onOpenCloudGames,
   onOpenMachine,
   onOpenVault,
 }) => {
@@ -341,23 +342,17 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
             <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenGraph(); }}>
               <Network size={14} color="#7d352b" /> 织识 · 知识图谱
             </button>
+            <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenCloudGames(); }}>
+              <Cloud size={14} color="#b45309" /> ☁️ 云游戏专区
+            </button>
             <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenLiterature(); }}>
               <BookOpen size={14} color="#7d352b" /> 文献知见录 (24篇)
             </button>
             <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenGlossary(); }}>
               <Languages size={14} color="#7d352b" /> 识词释义
             </button>
-            <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenRedPen(); }}>
-              <PenTool size={14} color="#be123c" /> 红笔排雷室
-            </button>
-            <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenRogue(); }}>
-              <Flame size={14} color="#dc2626" /> 😈 黑心 AI 模拟器
-            </button>
             <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenInfamy(); }}>
               <Flame size={14} color="#c2410c" /> 翻车墓碑廊
-            </button>
-            <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenCourtroom(); }}>
-              <Gavel size={14} color="#991b1b" /> AI 审讯法庭
             </button>
             <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenMachine(); }}>
               <Cpu size={14} color="#0369a1" /> 00 号可开机裸机

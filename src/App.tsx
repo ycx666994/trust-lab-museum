@@ -1,12 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   Bot,
   CheckCircle2,
   Compass,
+  Globe,
   Menu,
   Moon,
+  Music,
   Search,
   Sun,
+  UserCheck,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -15,49 +18,64 @@ import { ExteriorDestination, MuseumExteriorView } from './components/MuseumExte
 import { IndoorMapAtriumView } from './components/IndoorMapAtriumView';
 import { TourSelectorView } from './components/TourSelectorView';
 import { MuseumDrawer, DrawerRoute } from './components/MuseumDrawer';
-import { LiteratureArchiveView } from './components/LiteratureArchiveView';
 import { RagAssistantModal } from './components/RagAssistantModal';
-import { GlossaryView } from './components/GlossaryView';
 import { ExhibitShell } from './components/ExhibitShell';
-import { PassportView } from './components/PassportView';
-import { ArenaView } from './components/ArenaView';
-import { InfamyHallView } from './components/InfamyHallView';
-import { CourtroomView } from './components/CourtroomView';
-import { SubmitWallView } from './components/SubmitWallView';
-import { ResearchVaultView } from './components/ResearchVaultView';
-import { TimelineRiverView } from './components/TimelineRiverView';
-import { LiveMachineView } from './components/LiveMachineView';
-import { RedPenAuditView } from './components/RedPenAuditView';
-import { RogueAiGameView } from './components/RogueAiGameView';
-import { KnowledgeGraphView } from './components/KnowledgeGraphView';
-import { CuratedRef, CuratorStudioView } from './components/CuratorStudioView';
+import { GUIDE_PROFILES, GuideSelection, stopGuideSpeech } from './data/guidesData';
+import { Lang, MUSEUM_I18N } from './data/i18n';
+import type { CuratedRef } from './components/CuratorStudioView';
 import { BlueprintTarget } from './components/SpatialBlueprintModal';
 import { GUIDED_TOURS, GuidedTourBar, TourId } from './components/GuidedTourBar';
 import { IcebreakerModal } from './components/IcebreakerModal';
 import { CommandPalette, PaletteAction } from './components/CommandPalette';
 import { ShortcutModal } from './components/ShortcutModal';
 import { CuratorWidget } from './components/CuratorWidget';
-import { ExhibitM1Mirage } from './exhibits/ExhibitM1Mirage';
-import { ExhibitM2Horizon } from './exhibits/ExhibitM2Horizon';
-import { ExhibitM3Temp } from './exhibits/ExhibitM3Temp';
-import { ExhibitM4Jailbreak } from './exhibits/ExhibitM4Jailbreak';
-import { ExhibitM5Watermark } from './exhibits/ExhibitM5Watermark';
-import { ExhibitM6Calib } from './exhibits/ExhibitM6Calib';
-import { ExhibitM7Adv } from './exhibits/ExhibitM7Adv';
-import { ExhibitM8Goodhart } from './exhibits/ExhibitM8Goodhart';
-import { ExhibitM9Deepfake } from './exhibits/ExhibitM9Deepfake';
-import { ExhibitM10Bias } from './exhibits/ExhibitM10Bias';
-import { ExhibitM11Agent } from './exhibits/ExhibitM11Agent';
-import { ExhibitM12Collapse } from './exhibits/ExhibitM12Collapse';
 import { museumAudio } from './engines/audio';
+import { museumSoundscape, SoundZone } from './engines/ambientSoundscape';
+
+// Route-level React.lazy code splitting to keep initial bundle ultra-fast (<200KB)
+const LiteratureArchiveView = lazy(() => import('./components/LiteratureArchiveView').then((m) => ({ default: m.LiteratureArchiveView })));
+const GlossaryView = lazy(() => import('./components/GlossaryView').then((m) => ({ default: m.GlossaryView })));
+const PassportView = lazy(() => import('./components/PassportView').then((m) => ({ default: m.PassportView })));
+const ArenaView = lazy(() => import('./components/ArenaView').then((m) => ({ default: m.ArenaView })));
+const InfamyHallView = lazy(() => import('./components/InfamyHallView').then((m) => ({ default: m.InfamyHallView })));
+const CourtroomView = lazy(() => import('./components/CourtroomView').then((m) => ({ default: m.CourtroomView })));
+const SubmitWallView = lazy(() => import('./components/SubmitWallView').then((m) => ({ default: m.SubmitWallView })));
+const ResearchVaultView = lazy(() => import('./components/ResearchVaultView').then((m) => ({ default: m.ResearchVaultView })));
+const TimelineRiverView = lazy(() => import('./components/TimelineRiverView').then((m) => ({ default: m.TimelineRiverView })));
+const LiveMachineView = lazy(() => import('./components/LiveMachineView').then((m) => ({ default: m.LiveMachineView })));
+const RedPenAuditView = lazy(() => import('./components/RedPenAuditView').then((m) => ({ default: m.RedPenAuditView })));
+const RogueAiGameView = lazy(() => import('./components/RogueAiGameView').then((m) => ({ default: m.RogueAiGameView })));
+const KnowledgeGraphView = lazy(() => import('./components/KnowledgeGraphView').then((m) => ({ default: m.KnowledgeGraphView })));
+const GuideSelectorView = lazy(() => import('./components/GuideSelectorView').then((m) => ({ default: m.GuideSelectorView })));
+const PrologueView = lazy(() => import('./components/PrologueView').then((m) => ({ default: m.PrologueView })));
+const CloudGamesView = lazy(() => import('./components/CloudGamesView').then((m) => ({ default: m.CloudGamesView })));
+const Maze3DGameView = lazy(() => import('./components/Maze3DGameView').then((m) => ({ default: m.Maze3DGameView })));
+const CuratorStudioView = lazy(() => import('./components/CuratorStudioView').then((m) => ({ default: m.CuratorStudioView })));
+
+const ExhibitM1Mirage = lazy(() => import('./exhibits/ExhibitM1Mirage').then((m) => ({ default: m.ExhibitM1Mirage })));
+const ExhibitM2Horizon = lazy(() => import('./exhibits/ExhibitM2Horizon').then((m) => ({ default: m.ExhibitM2Horizon })));
+const ExhibitM3Temp = lazy(() => import('./exhibits/ExhibitM3Temp').then((m) => ({ default: m.ExhibitM3Temp })));
+const ExhibitM4Jailbreak = lazy(() => import('./exhibits/ExhibitM4Jailbreak').then((m) => ({ default: m.ExhibitM4Jailbreak })));
+const ExhibitM5Watermark = lazy(() => import('./exhibits/ExhibitM5Watermark').then((m) => ({ default: m.ExhibitM5Watermark })));
+const ExhibitM6Calib = lazy(() => import('./exhibits/ExhibitM6Calib').then((m) => ({ default: m.ExhibitM6Calib })));
+const ExhibitM7Adv = lazy(() => import('./exhibits/ExhibitM7Adv').then((m) => ({ default: m.ExhibitM7Adv })));
+const ExhibitM8Goodhart = lazy(() => import('./exhibits/ExhibitM8Goodhart').then((m) => ({ default: m.ExhibitM8Goodhart })));
+const ExhibitM9Deepfake = lazy(() => import('./exhibits/ExhibitM9Deepfake').then((m) => ({ default: m.ExhibitM9Deepfake })));
+const ExhibitM10Bias = lazy(() => import('./exhibits/ExhibitM10Bias').then((m) => ({ default: m.ExhibitM10Bias })));
+const ExhibitM11Agent = lazy(() => import('./exhibits/ExhibitM11Agent').then((m) => ({ default: m.ExhibitM11Agent })));
+const ExhibitM12Collapse = lazy(() => import('./exhibits/ExhibitM12Collapse').then((m) => ({ default: m.ExhibitM12Collapse })));
 
 type Route =
   | BlueprintTarget
+  | { view: 'guides' }
+  | { view: 'prologue' }
   | { view: 'tours' }
   | { view: 'graph' }
   | { view: 'literature' }
   | { view: 'glossary' }
-  | { view: 'rogue' };
+  | { view: 'rogue' }
+  | { view: 'cloudgames' }
+  | { view: 'maze3d' };
 
 const ATRIUM_GUIDES: Record<PersonaId, string> = {
   wu: '欢迎来到全新 7.0 实体感线上博物馆！在三维室内全景图里直接点击任意金色地标就能进馆，不懂的概念随时点右上角「AI 智能问答」！',
@@ -69,10 +87,37 @@ const ATRIUM_GUIDES: Record<PersonaId, string> = {
 const STORAGE_STAMP = 'trustlab.v2.stamped';
 const STORAGE_STUDIO = 'trustlab.v5.studio';
 const STORAGE_KG_LIT = 'trustlab.v8.kg_lit';
+const STORAGE_GUIDE = 'trustlab.v9.guide';
+const STORAGE_AUTO_VOICE = 'trustlab.v13.auto_voice';
 
 export const App: React.FC = () => {
   const [route, setRoute] = useState<Route>({ view: 'exterior' });
   const [soundOn, setSoundOn] = useState(true);
+  const [autoVoiceOn, setAutoVoiceOn] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_AUTO_VOICE);
+      if (saved === 'false') return false;
+    } catch {
+      // ignore
+    }
+    return true;
+  });
+  const toggleAutoVoice = useCallback(() => {
+    setAutoVoiceOn((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_AUTO_VOICE, String(next));
+      } catch {
+        // ignore
+      }
+      if (!next) stopGuideSpeech();
+      return next;
+    });
+  }, []);
+  const [ambientOn, setAmbientOn] = useState(false);
+  const [lang, setLang] = useState<Lang>('zh');
+  const t = MUSEUM_I18N[lang];
+  const toggleLang = useCallback(() => setLang((l) => (l === 'zh' ? 'en' : 'zh')), []);
   const [theme, setTheme] = useState<'day' | 'night'>('day');
   const [zenMode, setZenMode] = useState(false);
   const [showDrawer, setShowDrawer] = useState(false);
@@ -83,6 +128,40 @@ export const App: React.FC = () => {
   const [activeTour, setActiveTour] = useState<{ id: TourId; step: number } | null>(null);
   const [arenaScore, setArenaScore] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [guideCheer, setGuideCheer] = useState<string | null>(null);
+  const [guideFromExterior, setGuideFromExterior] = useState(true);
+  const [selectedGuide, setSelectedGuide] = useState<GuideSelection>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_GUIDE) as GuideSelection | null;
+      if (saved === 'none' || saved === 'wu' || saved === 'ce' || saved === 'pi' || saved === 'dang') {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'wu';
+  });
+
+  const handleConfirmGuide = useCallback((next: GuideSelection) => {
+    setSelectedGuide(next);
+    try {
+      localStorage.setItem(STORAGE_GUIDE, next);
+    } catch {
+      // ignore
+    }
+    setRoute(guideFromExterior ? { view: 'prologue' } : { view: 'atrium' });
+  }, [guideFromExterior]);
+
+  // Sync procedural 4-Wing Ambient Soundscape with current location
+  useEffect(() => {
+    const zone: SoundZone =
+      route.view === 'exhibit'
+        ? EXHIBITS[route.id].wing
+        : route.view === 'vault' || route.view === 'machine'
+        ? 'vault'
+        : 'atrium';
+    museumSoundscape.setZone(zone);
+  }, [route]);
 
   const [stamped, setStamped] = useState<Set<ExhibitId>>(() => {
     try {
@@ -166,10 +245,14 @@ export const App: React.FC = () => {
         }
         museumAudio.stamp();
         showToast(`已盖章解锁「${EXHIBITS[id].number} ${EXHIBITS[id].title}」并收入审计护照！`);
+        if (selectedGuide !== 'none') {
+          const cheers = GUIDE_PROFILES[selectedGuide].stampCheers;
+          setGuideCheer(cheers[next.size % cheers.length]);
+        }
         return next;
       });
     },
-    [showToast]
+    [showToast, selectedGuide]
   );
 
   const toggleStudioItem = useCallback(
@@ -198,10 +281,12 @@ export const App: React.FC = () => {
   }, []);
 
   const handleExteriorEnter = (dest: ExteriorDestination) => {
+    if (dest === 'guides') setGuideFromExterior(true);
     setRoute({ view: dest });
   };
 
   const handleDrawerNav = (v: DrawerRoute) => {
+    if (v === 'guides') setGuideFromExterior(false);
     setRoute({ view: v });
   };
 
@@ -281,6 +366,10 @@ export const App: React.FC = () => {
       ? '大厅三维地图'
       : route.view === 'tours'
       ? '选择游览方式'
+      : route.view === 'guides'
+      ? '选择专属导游'
+      : route.view === 'prologue'
+      ? '序厅 · 守馆人叙事'
       : route.view === 'graph'
       ? '织识 · 知识图谱'
       : route.view === 'literature'
@@ -295,6 +384,10 @@ export const App: React.FC = () => {
       ? '红笔排雷室'
       : route.view === 'rogue'
       ? '黑心 AI 模拟器'
+      : route.view === 'cloudgames'
+      ? '云游戏专区'
+      : route.view === 'maze3d'
+      ? '指标塔 · 3D 迷宫'
       : route.view === 'machine'
       ? '00 号可开机裸机'
       : route.view === 'infamy'
@@ -334,6 +427,8 @@ export const App: React.FC = () => {
       {/* L0 Monumental Exterior */}
       {route.view === 'exterior' && (
         <MuseumExteriorView
+          lang={lang}
+          onToggleLang={toggleLang}
           onEnter={handleExteriorEnter}
           onOpenDrawer={() => setShowDrawer(true)}
           onOpenRag={() => setShowRag(true)}
@@ -351,8 +446,8 @@ export const App: React.FC = () => {
         </>
       )}
 
-      {/* Ultra-Minimal Dunhuang × Palace Museum Top Header */}
-      {route.view !== 'exterior' && !zenMode && (
+      {/* Ultra-Minimal Dunhuang × Palace Museum Top Header (hidden on L0 exterior, L0.5 foyer & prologue) */}
+      {route.view !== 'exterior' && route.view !== 'guides' && route.view !== 'prologue' && !zenMode && (
         <header className="museum-topbar">
           {/* Left: Dunhuang Drawer Trigger + Brand */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -397,10 +492,11 @@ export const App: React.FC = () => {
               <div className="brand-emblem">失</div>
               <div>
                 <div className="font-serif" style={{ fontSize: 15.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
-                  AI 失效博物馆
+                  {t.brandTitle}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                  外观 › 大厅 › <strong style={{ color: '#7d352b' }}>{breadcrumbLabel}</strong>
+                  {t.breadcrumbRoot}
+                  <strong style={{ color: '#7d352b' }}>{breadcrumbLabel}</strong>
                 </div>
               </div>
             </button>
@@ -409,13 +505,26 @@ export const App: React.FC = () => {
           {/* Right: Clean Functional Pills */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
+              className="nav-pill"
+              onClick={() => {
+                museumAudio.click();
+                setGuideFromExterior(false);
+                setRoute({ view: 'guides' });
+              }}
+              title="更换专属 3D 导游或切换静默漫游"
+            >
+              <UserCheck size={14} />{' '}
+              {selectedGuide === 'none' ? t.topGuidePick : `${t.topGuidePrefix}${GUIDE_PROFILES[selectedGuide].name}`}
+            </button>
+
+            <button
               className={`nav-pill ${route.view === 'tours' ? 'active' : ''}`}
               onClick={() => {
                 museumAudio.click();
                 setRoute({ view: 'tours' });
               }}
             >
-              <Compass size={14} /> 游览方式
+              <Compass size={14} /> {t.topTours}
             </button>
 
             <button
@@ -437,7 +546,50 @@ export const App: React.FC = () => {
                 cursor: 'pointer',
               }}
             >
-              <Bot size={14} color="#fde4b0" /> AI 智能问答 (RAG)
+              <Bot size={14} color="#fde4b0" /> {t.topRag}
+            </button>
+
+            <button
+              className="nav-pill"
+              title="切换中英文界面 / Toggle Language"
+              onClick={() => {
+                museumAudio.click();
+                toggleLang();
+              }}
+              style={{ padding: '7px 10px', fontSize: 12 }}
+            >
+              <Globe size={14} /> {lang === 'zh' ? 'EN' : '中'}
+            </button>
+
+            <button
+              className={`nav-pill ${autoVoiceOn ? 'active' : ''}`}
+              title={autoVoiceOn ? '导游自动语音已开启（点击关闭）' : '导游自动语音已关闭（点击开启）'}
+              onClick={() => {
+                museumAudio.click();
+                toggleAutoVoice();
+              }}
+              style={{ padding: '7px 10px', fontSize: 12 }}
+            >
+              {autoVoiceOn ? <Volume2 size={14} /> : <VolumeX size={14} />}
+              {autoVoiceOn ? '语音开' : '语音关'}
+            </button>
+
+            <button
+              className={`nav-pill ${ambientOn ? 'active' : ''}`}
+              title={ambientOn ? '关闭四翼环境声景' : '开启四翼文博环境声景（纯离线合成）'}
+              onClick={() => {
+                const zone: SoundZone =
+                  route.view === 'exhibit'
+                    ? EXHIBITS[route.id].wing
+                    : route.view === 'vault'
+                    ? 'vault'
+                    : 'atrium';
+                const nextState = museumSoundscape.toggle(zone);
+                setAmbientOn(nextState);
+              }}
+              style={{ padding: '7px 10px' }}
+            >
+              <Music size={14} /> {ambientOn ? '声景开' : ''}
             </button>
 
             <button
@@ -494,9 +646,16 @@ export const App: React.FC = () => {
         </button>
       )}
 
-      {/* Main 4-Layer View Router */}
+      {/* Main 4-Layer View Router with Suspense Code-Splitting */}
       {route.view !== 'exterior' && (
         <main style={{ position: 'relative', zIndex: 2 }}>
+          <Suspense
+            fallback={
+              <div style={{ minHeight: '60vh', display: 'grid', placeItems: 'center', color: 'var(--text-muted)', fontSize: 14 }}>
+                正在步入展厅…
+              </div>
+            }
+          >
           {route.view === 'atrium' && (
             <IndoorMapAtriumView
               stamped={stamped}
@@ -510,8 +669,34 @@ export const App: React.FC = () => {
               onOpenCourtroom={() => setRoute({ view: 'courtroom' })}
               onOpenRedPen={() => setRoute({ view: 'redpen' })}
               onOpenRogue={() => setRoute({ view: 'rogue' })}
+              onOpenCloudGames={() => setRoute({ view: 'cloudgames' })}
               onOpenMachine={() => setRoute({ view: 'machine' })}
               onOpenVault={() => setRoute({ view: 'vault' })}
+            />
+          )}
+
+          {route.view === 'guides' && (
+            <GuideSelectorView
+              currentGuide={selectedGuide}
+              fromExterior={guideFromExterior}
+              autoVoice={autoVoiceOn}
+              onToggleAutoVoice={toggleAutoVoice}
+              onConfirmGuide={handleConfirmGuide}
+              onBack={() => setRoute({ view: guideFromExterior ? 'exterior' : 'atrium' })}
+            />
+          )}
+
+          {route.view === 'prologue' && (
+            <PrologueView
+              selectedGuide={selectedGuide}
+              autoVoice={autoVoiceOn}
+              onToggleAutoVoice={toggleAutoVoice}
+              onEnterAtrium={() => setRoute({ view: 'atrium' })}
+              onStartJudgeTour={() => startTour('judge')}
+              onBackToGuides={() => {
+                setGuideFromExterior(true);
+                setRoute({ view: 'guides' });
+              }}
             />
           )}
 
@@ -572,6 +757,20 @@ export const App: React.FC = () => {
             />
           )}
 
+          {route.view === 'cloudgames' && (
+            <CloudGamesView
+              onBack={() => setRoute({ view: 'atrium' })}
+              onLaunchGame={(game) => setRoute({ view: game })}
+            />
+          )}
+
+          {route.view === 'maze3d' && (
+            <Maze3DGameView
+              onBackToCloud={() => setRoute({ view: 'cloudgames' })}
+              onBackToAtrium={() => setRoute({ view: 'atrium' })}
+            />
+          )}
+
           {route.view === 'infamy' && (
             <InfamyHallView
               onBack={() => setRoute({ view: 'atrium' })}
@@ -621,6 +820,8 @@ export const App: React.FC = () => {
             <PassportView
               stamped={stamped}
               arenaScore={arenaScore}
+              selectedGuide={selectedGuide}
+              litKgCount={litKgNodes.size + stamped.size}
               onSelectExhibit={(id) => setRoute({ view: 'exhibit', id })}
               onBack={() => setRoute({ view: 'atrium' })}
             />
@@ -633,6 +834,7 @@ export const App: React.FC = () => {
               onSelectExhibit={(id) => setRoute({ view: 'exhibit', id })}
             />
           )}
+          </Suspense>
         </main>
       )}
 
@@ -640,6 +842,7 @@ export const App: React.FC = () => {
       {showDrawer && (
         <MuseumDrawer
           currentView={route.view}
+          lang={lang}
           onNavigate={handleDrawerNav}
           onOpenSearch={() => setShowPalette(true)}
           onOpenRag={() => setShowRag(true)}
@@ -684,10 +887,22 @@ export const App: React.FC = () => {
         />
       )}
 
-      {!zenMode && route.view !== 'exterior' && route.view !== 'atrium' && (
+      {!zenMode && route.view !== 'exterior' && route.view !== 'guides' && route.view !== 'prologue' && (
         <CuratorWidget
+          selectedGuide={selectedGuide}
+          autoVoice={autoVoiceOn}
+          onToggleAutoVoice={toggleAutoVoice}
           messages={route.view === 'exhibit' ? EXHIBITS[route.id].guides : ATRIUM_GUIDES}
           contextLabel={breadcrumbLabel}
+          currentViewKey={route.view === 'exhibit' ? `exhibit:${route.id}` : route.view}
+          stamped={stamped}
+          cheerMessage={guideCheer}
+          onOpenGuideSelector={() => {
+            setGuideFromExterior(false);
+            setRoute({ view: 'guides' });
+          }}
+          onJumpExhibit={(id) => setRoute({ view: 'exhibit', id })}
+          onNavigateSpecialty={(view) => setRoute({ view })}
         />
       )}
 

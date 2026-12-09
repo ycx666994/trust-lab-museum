@@ -19,7 +19,11 @@ import { museumAudio } from '../engines/audio';
 
 export type BlueprintTarget =
   | { view: 'exterior' }
+  | { view: 'prologue' }
   | { view: 'atrium' }
+  | { view: 'graph' }
+  | { view: 'cloudgames' }
+  | { view: 'maze3d' }
   | { view: 'timeline' }
   | { view: 'machine' }
   | { view: 'infamy' }

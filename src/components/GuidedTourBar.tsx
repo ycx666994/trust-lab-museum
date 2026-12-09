@@ -17,16 +17,16 @@ export interface GuidedTourDef {
 export const GUIDED_TOURS: Record<TourId, GuidedTourDef> = {
   judge: {
     id: 'judge',
-    name: '评委 3 分钟精华线',
+    name: '评委 3 分钟精华速览',
     badge: '国赛答辩首选',
-    desc: '快速体验尺子魔术、00号裸机单步解剖、审讯法庭、地下科研暗室与证书导出',
+    desc: '一键直达全馆 5 大王牌亮点：烛光序厅 → 深度伪造光学法医 → 指标塔 3D 迷宫 → 织识知识图谱 → 地下科研双子星实验室',
     color: '#d4af37',
     stops: [
-      { label: '01 涌现尺子戏法', target: { view: 'exhibit', id: 'm1' } },
-      { label: '00 号可开机裸机', target: { view: 'machine' } },
-      { label: 'AI 审讯法庭', target: { view: 'courtroom' } },
-      { label: '地下科研暗室', target: { view: 'vault' } },
-      { label: '导出审计证书', target: { view: 'passport' } },
+      { label: '烛光序厅 · 守馆人开场', target: { view: 'prologue' } },
+      { label: '09 深度伪造证物与 2.5× 放大镜', target: { view: 'exhibit', id: 'm9' } },
+      { label: '指标塔 · 3D 迷宫逃生', target: { view: 'maze3d' } },
+      { label: '织识 · 全馆 AI 失效知识图谱', target: { view: 'graph' } },
+      { label: '地下自主科研双子星实验室', target: { view: 'vault' } },
     ],
   },
   public: {

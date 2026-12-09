@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Compass, Menu, Sparkles } from 'lucide-react';
+import { ArrowRight, Compass, Globe, Menu, Sparkles } from 'lucide-react';
+import { Lang, MUSEUM_I18N } from '../data/i18n';
 import { museumAudio } from '../engines/audio';
 
-export type ExteriorDestination = 'atrium' | 'tours';
+export type ExteriorDestination = 'guides' | 'tours';
 
 interface MuseumExteriorViewProps {
+  lang?: Lang;
+  onToggleLang?: () => void;
   onEnter: (dest: ExteriorDestination) => void;
   onOpenDrawer: () => void;
   onOpenRag: () => void;
@@ -16,10 +19,13 @@ interface MuseumExteriorViewProps {
  * Uses bespoke photorealistic museum architecture art with subtle 2.5D parallax.
  */
 export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
+  lang = 'zh',
+  onToggleLang,
   onEnter,
   onOpenDrawer,
   onOpenRag,
 }) => {
+  const t = MUSEUM_I18N[lang];
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [entering, setEntering] = useState(false);
 
@@ -112,7 +118,7 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
             <div className="brand-emblem">失</div>
             <div>
               <div className="font-serif" style={{ fontSize: 18, fontWeight: 900, textShadow: '0 2px 10px rgba(0,0,0,0.45)' }}>
-                AI 失效博物馆
+                {t.brandTitle}
               </div>
               <div className="font-mono" style={{ fontSize: 10, letterSpacing: '0.16em', color: '#f5dfb0' }}>
                 TRUST LAB DIGITAL MUSEUM
@@ -140,28 +146,53 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            museumAudio.click();
-            onOpenRag();
-          }}
-          style={{
-            padding: '8px 18px',
-            borderRadius: 999,
-            background: 'rgba(255, 250, 242, 0.92)',
-            border: '1px solid rgba(168, 122, 36, 0.5)',
-            color: '#5a251e',
-            fontWeight: 700,
-            fontSize: 13,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            boxShadow: '0 6px 18px rgba(0,0,0,0.25)',
-          }}
-        >
-          <Sparkles size={14} color="#7d352b" /> AI 智能问答
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {onToggleLang && (
+            <button
+              onClick={() => {
+                museumAudio.click();
+                onToggleLang();
+              }}
+              style={{
+                padding: '8px 13px',
+                borderRadius: 999,
+                background: 'rgba(20, 14, 10, 0.55)',
+                border: '1px solid rgba(242, 213, 126, 0.5)',
+                color: '#fff8ee',
+                fontWeight: 700,
+                fontSize: 12.5,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              <Globe size={14} /> {lang === 'zh' ? 'EN' : '中文'}
+            </button>
+          )}
+          <button
+            onClick={() => {
+              museumAudio.click();
+              onOpenRag();
+            }}
+            style={{
+              padding: '8px 18px',
+              borderRadius: 999,
+              background: 'rgba(255, 250, 242, 0.92)',
+              border: '1px solid rgba(168, 122, 36, 0.5)',
+              color: '#5a251e',
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              boxShadow: '0 6px 18px rgba(0,0,0,0.25)',
+            }}
+          >
+            <Sparkles size={14} color="#7d352b" /> {t.exteriorRagBtn}
+          </button>
+        </div>
       </header>
 
       {/* Bottom Calm Monumental Entrance CTA */}
@@ -193,7 +224,7 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
             textShadow: '0 4px 24px rgba(0, 0, 0, 0.55)',
           }}
         >
-          一座可以亲手验证「AI 会在哪里失灵」的博物馆
+          {t.exteriorHeadline}
         </h1>
         <p
           style={{
@@ -204,16 +235,16 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
             textShadow: '0 2px 12px rgba(0,0,0,0.55)',
           }}
         >
-          十二大经典 AI 失效展馆 · 典藏文献知见录 · 离线 RAG 智能馆长 · 地下自主科研实验室
+          {t.exteriorSub}
         </p>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
           <button
             className="btn-brass"
             style={{ padding: '13px 30px', fontSize: 15.5 }}
-            onClick={() => handleEnter('atrium')}
+            onClick={() => handleEnter('guides')}
           >
-            步入博物馆大厅（三维 12 馆地图） <ArrowRight size={17} />
+            {t.exteriorEnterBtn} <ArrowRight size={17} />
           </button>
 
           <button
@@ -233,7 +264,7 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
               boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
             }}
           >
-            <Compass size={16} color="#7d352b" /> 选择游览方式
+            <Compass size={16} color="#7d352b" /> {t.exteriorToursBtn}
           </button>
         </div>
       </motion.div>
