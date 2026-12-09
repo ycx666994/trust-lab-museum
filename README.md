@@ -2,11 +2,9 @@
 
 > 一座可以亲手验证「AI 会在哪里出错、为什么出错、以及如何当场识破」的沉浸式线上博物馆。
 
-![AI 失效博物馆封面](cover/trust-lab-cover-1920x1080.jpg)
+![AI 失效博物馆封面](cover/trust-lab-cover-v18.png)
 
 **4 位 2K 新国风动漫导游（4 条专属 5 站剧情路线 + 184 条纯离线神经配音、零机械音）· 无边框两展间递进策展特展（大众/进阶/专家三层视角）· 真实 Shumailov GMM 模型坍塌引擎与被劫持 CEO 桌面剧场 · 全馆 12 条人工核验一手原始档案 · 敦煌云游戏专区与 3D 指标迷宫 · 地下自主科研双子星实验室 · 100% 纯离线零 API Key**
-
-**[在线体验](https://ycx666994.github.io/trust-lab-museum/)** · [展馆创作指南](docs/EXHIBIT_AUTHORING_GUIDE.md) · [作品介绍](docs/作品描述-1500字.md) · [历史开发记录](README-trustlab.md)
 
 ---
 
