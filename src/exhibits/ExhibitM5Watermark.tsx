@@ -174,7 +174,7 @@ export const ExhibitM5Watermark: React.FC<Props> = ({ onComplete }) => {
       </div>
 
       {/* Main Two-Column Token Highlighter + Normal z-score Curve */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.12fr) minmax(280px, 0.95fr)', gap: 30, alignItems: 'start' }}>
+      <div className="exhibit-split-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.12fr) minmax(280px, 0.95fr)', gap: 30, alignItems: 'start' }}>
         {/* Left: Live Token-by-Token Green/Red Watermark Highlighter */}
         <div>
           {tab === 'audit' && (
@@ -247,7 +247,7 @@ export const ExhibitM5Watermark: React.FC<Props> = ({ onComplete }) => {
         </div>
 
         {/* Right: Exact Standard Normal z-score & p-value Graphic */}
-        <div style={{ borderLeft: '1px solid rgba(255,255,255,0.14)', paddingLeft: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="exhibit-split-side" style={{ borderLeft: '1px solid rgba(255,255,255,0.14)', paddingLeft: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={{ borderTop: '1px solid rgba(255,255,255,0.15)', paddingTop: 8 }}>
               <div style={{ fontSize: 11, color: 'rgba(245,232,212,0.62)' }}>统计检验量 z-score</div>
@@ -336,6 +336,9 @@ export const ExhibitM5Watermark: React.FC<Props> = ({ onComplete }) => {
                   ✗ 无充分水印证据
                 </button>
               </div>
+                <div style={{ fontSize: 11.4, color: 'rgba(245,232,212,0.68)', lineHeight: 1.55, marginTop: 2 }}>
+                防止误读：低 z 值只说明“无充分证据证明带有该特定水印”（可能是人类原创，也可能是无水印 AI 或深度洗稿后的 AI），绝不能反推“100% 人类原创”。
+              </div>
               {msg && (
                 <div style={{ fontSize: 12.2, color: msg.startsWith('✓') ? '#6ee7b7' : '#fca5a5', lineHeight: 1.6 }}>
                   {msg}
@@ -350,8 +353,8 @@ export const ExhibitM5Watermark: React.FC<Props> = ({ onComplete }) => {
           ) : (
             <div style={{ fontSize: 12.2, color: 'rgba(245,232,212,0.75)', lineHeight: 1.65 }}>
               {depth === 'researcher'
-                ? 'z = (|s|_G − γT) / √(Tγ(1−γ))，其中 γ = 0.5；当 z ≥ 3.0 时单侧误报率 p < 0.0013。'
-                : '试着把下方“同义词洗稿比例”拉到 50%，亲眼看原本稳稳过线的 z 值如何迅速跌回安全区！'}
+                ? 'z = (|s|_G − γT) / √(Tγ(1−γ))，其中 γ = 0.5；当 z ≥ 3.0 时单侧误报率 p < 0.0013，但“未检出水印”不等价于“证明是人类所写”。'
+                : '试着把下方“同义词洗稿比例”拉到 50%，亲眼看原本过线的 z 值如何跌回统计无法判定区——记住：低 z 值只说明未检出该水印，绝不等于证明是纯人类所写！'}
             </div>
           )}
         </div>

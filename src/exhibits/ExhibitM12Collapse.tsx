@@ -282,6 +282,7 @@ export const ExhibitM12Collapse: React.FC<Props> = ({ onComplete }) => {
 
       {/* MAIN TWO-COLUMN PUBLICATION GRAPHIC + AUTHENTIC CORPUS FOLIO */}
       <div
+        className="exhibit-split-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 0.92fr) minmax(0, 1.18fr)',

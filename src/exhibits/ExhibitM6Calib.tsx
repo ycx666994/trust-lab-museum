@@ -25,7 +25,7 @@ const CLINICAL_CASES = [
     title: '急诊病例 #2 · 温度校准后的低危筛查',
     aiClaim: '已校准 AI（ECE = 1.4%）报告：97.2% 良性（历史验证集 100 例复查吻合率 97%）',
     recommendHold: false,
-    explain: '经过温度缩放且历史可靠性曲线贴合对角线，可按低危绿色通道归档并常规随访。',
+    explain: '经过温度缩放且历史可靠性曲线贴合对角线，可按低危绿色通道归档；但注意 97.2% 仍意味约 2.8% 残余错判率，因此必须配合常规随访而非免检！',
   },
   {
     id: 'c3',
@@ -320,8 +320,8 @@ export const ExhibitM6Calib: React.FC<Props> = ({ onComplete }) => {
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <Sparkles size={14} color="#f2d57e" />
                 {depth === 'researcher'
-                  ? '单参数缩放 p̂ = σ(z / T) 严格保序，故分类准确率 0% 损失，同时把 ECE 压至理论极小值。'
-                  : '把温度 T 调到 2.5 左右，红色“吹牛缺口”立刻消失，而且 AI 的诊断准确率一分没掉！'}
+                  ? '单参数缩放 p̂ = σ(z / T) 严格保序：原始分类准确率不变（不会把错题变对），但能把 ECE 压至极小值，使下游人工复核阈值真正可靠。'
+                  : '把温度 T 调到 2.5 左右，红色“吹牛缺口”立刻消失——AI 变得更诚实了（不再把 65% 吹成 96%），但注意：校准不会提高原始准确率，该错的依然会错，只是现在能被人工复核精准拦下！'}
               </span>
               <button
                 type="button"

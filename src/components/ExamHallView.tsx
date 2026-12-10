@@ -327,7 +327,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
           </div>
 
           {/* Two-Column: Left = 5 Exam Papers, Right = Live Leaderboard */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) minmax(320px, 0.95fr)', gap: 22, alignItems: 'start' }}>
+          <div className="exhibit-split-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) minmax(320px, 0.95fr)', gap: 22, alignItems: 'start' }}>
             {/* Left: 5 Exam Papers */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ fontSize: 13.5, fontWeight: 800, color: '#7d352b', display: 'inline-flex', alignItems: 'center', gap: 6 }}>

@@ -135,6 +135,7 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
 
         {/* Center Palace-Museum Framed Plaque */}
         <div
+          className="exterior-center-plaque"
           style={{
             padding: '8px 26px',
             borderRadius: 6,

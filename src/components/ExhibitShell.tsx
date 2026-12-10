@@ -243,8 +243,8 @@ export const ExhibitShell: React.FC<ExhibitShellProps> = ({
               </div>
 
               {/* Editorial Depth Switcher + Prev/Next */}
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12, fontSize: 12.2 }}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, fontSize: 12.2 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   {DEPTH_META.map((m) => {
                     const active = depth === m.id;
                     return (
@@ -256,6 +256,7 @@ export const ExhibitShell: React.FC<ExhibitShellProps> = ({
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 4,
+                          whiteSpace: 'nowrap',
                           background: 'none',
                           border: 'none',
                           borderBottom: `2px solid ${active ? m.color : 'transparent'}`,
@@ -319,7 +320,7 @@ export const ExhibitShell: React.FC<ExhibitShellProps> = ({
             </div>
 
             {/* Editorial Masthead Typography */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(240px, 0.65fr)', gap: 36, alignItems: 'end' }}>
+            <div className="exhibit-split-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(240px, 0.65fr)', gap: 36, alignItems: 'end' }}>
               <div>
                 <div className="font-mono" style={{ fontSize: 11.5, letterSpacing: '0.18em', color: '#7d352b', fontWeight: 800, marginBottom: 10 }}>
                   EXHIBITION {exhibit.number} · {exhibit.englishTitle} · {prov.catalogCode}

@@ -461,7 +461,7 @@ export const MurderMysteryView: React.FC<MurderMysteryViewProps> = ({
 
           {/* ACT 2: INVESTIGATE + SIDE QUESTS */}
           {act === 'investigate' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(260px, 0.75fr)', gap: 18, alignItems: 'start' }}>
+            <div className="exhibit-split-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(260px, 0.75fr)', gap: 18, alignItems: 'start' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
                 {activeCase.clues.map((clue) => {
                   const unlocked = !clue.isHiddenBranch || (clue.unlockedBy ? crackedSuspects.has(clue.unlockedBy) : true);
@@ -568,7 +568,7 @@ export const MurderMysteryView: React.FC<MurderMysteryViewProps> = ({
 
           {/* ACT 3: INTERROGATE & CONFRONT */}
           {act === 'interrogate' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 0.72fr) minmax(0, 1.35fr)', gap: 18, alignItems: 'start' }}>
+            <div className="exhibit-split-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 0.72fr) minmax(0, 1.35fr)', gap: 18, alignItems: 'start' }}>
               {/* Suspects List */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {activeCase.suspects.map((s) => {

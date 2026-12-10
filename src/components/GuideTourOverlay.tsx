@@ -178,6 +178,7 @@ export const GuideTourOverlay: React.FC<GuideTourOverlayProps> = ({
         }}
       >
         <div
+          className="guide-overlay-inner"
           style={{
             position: 'relative',
             display: 'flex',
@@ -194,6 +195,7 @@ export const GuideTourOverlay: React.FC<GuideTourOverlayProps> = ({
         >
           {/* Foreground 2.5D Anime Guide Bust Portrait */}
           <motion.div
+            className="guide-overlay-portrait"
             animate={{ y: [0, -3, 0] }}
             transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
             style={{

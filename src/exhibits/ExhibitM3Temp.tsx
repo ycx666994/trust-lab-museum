@@ -221,7 +221,7 @@ export const ExhibitM3Temp: React.FC<Props> = ({ onComplete }) => {
       </div>
 
       {/* Main Two-Column Candidate Score Field + 3-Run Probe */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) minmax(280px, 0.85fr)', gap: 30, alignItems: 'start' }}>
+      <div className="exhibit-split-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) minmax(280px, 0.85fr)', gap: 30, alignItems: 'start' }}>
         {/* Left: Exact Softmax Probability Bars */}
         <div>
           <div className="font-mono" style={{ fontSize: 10.8, color: '#f2d57e', letterSpacing: '0.12em', marginBottom: 4 }}>
@@ -268,7 +268,7 @@ export const ExhibitM3Temp: React.FC<Props> = ({ onComplete }) => {
         </div>
 
         {/* Right: Telemetry + 3-Run Consistency Probe */}
-        <div style={{ borderLeft: '1px solid rgba(255,255,255,0.14)', paddingLeft: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="exhibit-split-side" style={{ borderLeft: '1px solid rgba(255,255,255,0.14)', paddingLeft: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={{ borderTop: '1px solid rgba(255,255,255,0.15)', paddingTop: 8 }}>
               <div style={{ fontSize: 10.8, color: 'rgba(245,232,212,0.68)', lineHeight: 1.4 }}>

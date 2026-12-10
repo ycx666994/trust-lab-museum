@@ -596,7 +596,7 @@ export const App: React.FC = () => {
                 <div className="font-serif" style={{ fontSize: 15.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
                   {t.brandTitle}
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                <div className="topbar-brand-sub" style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                   {t.breadcrumbRoot}
                   <strong style={{ color: '#7d352b' }}>{breadcrumbLabel}</strong>
                 </div>
@@ -605,10 +605,10 @@ export const App: React.FC = () => {
           </div>
 
           {/* Right: Clean Functional Pills */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="topbar-actions">
             {selectedGuide !== 'none' && !guideTour.active && (
               <button
-                className="nav-pill active"
+                className="nav-pill active hide-on-mobile"
                 onClick={() => {
                   museumAudio.chime();
                   startGuideCustomRoute();
@@ -620,7 +620,7 @@ export const App: React.FC = () => {
             )}
 
             <button
-              className="nav-pill"
+              className="nav-pill hide-on-mobile"
               onClick={() => {
                 museumAudio.click();
                 setGuideFromExterior(false);
@@ -633,7 +633,7 @@ export const App: React.FC = () => {
             </button>
 
             <button
-              className={`nav-pill ${route.view === 'tours' ? 'active' : ''}`}
+              className={`nav-pill hide-on-mobile ${route.view === 'tours' ? 'active' : ''}`}
               onClick={() => {
                 museumAudio.click();
                 setRoute({ view: 'tours' });
@@ -661,7 +661,7 @@ export const App: React.FC = () => {
                 cursor: 'pointer',
               }}
             >
-              <Bot size={14} color="#fde4b0" /> {t.topRag}
+              <Bot size={14} color="#fde4b0" /> <span className="hide-on-phone">{t.topRag}</span><span className="show-on-phone-only">问答</span>
             </button>
 
             <button
@@ -687,7 +687,7 @@ export const App: React.FC = () => {
             </button>
 
             <button
-              className="nav-pill"
+              className="nav-pill hide-on-phone"
               title="切换中英文界面 / Toggle Language"
               onClick={() => {
                 museumAudio.click();
@@ -699,7 +699,7 @@ export const App: React.FC = () => {
             </button>
 
             <button
-              className={`nav-pill ${autoVoiceOn ? 'active' : ''}`}
+              className={`nav-pill hide-on-phone ${autoVoiceOn ? 'active' : ''}`}
               title={autoVoiceOn ? '导游自动语音已开启（点击关闭）' : '导游自动语音已关闭（点击开启）'}
               onClick={() => {
                 museumAudio.click();
@@ -712,7 +712,7 @@ export const App: React.FC = () => {
             </button>
 
             <button
-              className={`nav-pill ${ambientOn ? 'active' : ''}`}
+              className={`nav-pill hide-on-mobile ${ambientOn ? 'active' : ''}`}
               title={ambientOn ? '关闭四翼环境声景' : '开启四翼文博环境声景（纯离线合成）'}
               onClick={() => {
                 const zone: SoundZone =
@@ -730,7 +730,7 @@ export const App: React.FC = () => {
             </button>
 
             <button
-              className="nav-pill"
+              className="nav-pill hide-on-mobile"
               title="全馆检索 (Ctrl+K)"
               onClick={() => {
                 museumAudio.click();
@@ -742,7 +742,7 @@ export const App: React.FC = () => {
             </button>
 
             <button
-              className="nav-pill"
+              className="nav-pill hide-on-phone"
               title="切换白昼文博厅 / 夜间暗厅 (T)"
               onClick={() => {
                 museumAudio.click();
@@ -754,7 +754,7 @@ export const App: React.FC = () => {
             </button>
 
             <button
-              className="nav-pill"
+              className="nav-pill hide-on-phone"
               aria-label="声效开关"
               onClick={() => {
                 const next = !soundOn;
