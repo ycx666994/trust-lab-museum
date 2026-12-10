@@ -28,6 +28,21 @@ interface DocChunk {
   paperId?: string;
 }
 
+interface IndexedDoc extends DocChunk {
+  tf: Map<string, number>;
+  dl: number;
+}
+
+interface Bm25Index {
+  docs: IndexedDoc[];
+  N: number;
+  avgdl: number;
+  df: Map<string, number>;
+}
+
+const BM25_K1 = 1.5;
+const BM25_B = 0.75;
+
 const SYNONYMS: Record<string, string[]> = {
   幻觉: ['胡说', '编造', '假判例', 'hallucination', '温度', 'temperature', '披萨', '胶水'],
   涌现: ['海市蜃楼', '相变', '尺子', 'emergence', 'mirage', '突然开窍', 'pelt', 'cusum'],
@@ -44,14 +59,32 @@ const SYNONYMS: Record<string, string[]> = {
   刷分: ['kpi', '古德哈特', 'goodhart', '扫地', '赛艇', '奖励劫持', '偷懒'],
 };
 
-let _chunks: DocChunk[] | null = null;
+let _index: Bm25Index | null = null;
 
-function buildIndex(): DocChunk[] {
-  if (_chunks) return _chunks;
-  const out: DocChunk[] = [];
+function tokenize(text: string): string[] {
+  const clean = text.toLowerCase().replace(/[^\u4e00-\u9fa5a-z0-9]+/g, ' ');
+  const tokens: string[] = [];
+  for (const seg of clean.split(/\s+/)) {
+    if (!seg) continue;
+    if (/^[a-z0-9]+$/.test(seg)) {
+      if (seg.length >= 2) tokens.push(seg);
+    } else {
+      if (seg.length >= 2 && seg.length <= 6) tokens.push(seg);
+      // Chinese overlapping bigrams for robust subword matching
+      for (let i = 0; i < seg.length - 1; i++) {
+        tokens.push(seg.slice(i, i + 2));
+      }
+    }
+  }
+  return tokens;
+}
+
+function buildIndex(): Bm25Index {
+  if (_index) return _index;
+  const raw: DocChunk[] = [];
 
   for (const ex of EXHIBIT_LIST) {
-    out.push({
+    raw.push({
       kind: 'exhibit',
       title: `展品 ${ex.number} · ${ex.title}`,
       code: `SPECIMEN ${ex.number}`,
@@ -62,7 +95,7 @@ function buildIndex(): DocChunk[] {
   }
 
   for (const p of CLASSIC_PAPERS) {
-    out.push({
+    raw.push({
       kind: 'paper',
       title: `${p.titleZh} (${p.year})`,
       code: `${p.code} · ${p.venue}`,
@@ -74,7 +107,7 @@ function buildIndex(): DocChunk[] {
   }
 
   for (const g of GLOSSARY_TERMS) {
-    out.push({
+    raw.push({
       kind: 'glossary',
       title: `词条：${g.term} (${g.english})`,
       code: `识词释义 · ${g.category}`,
@@ -85,7 +118,7 @@ function buildIndex(): DocChunk[] {
   }
 
   for (const t of INFAMY_TOMBSTONES) {
-    out.push({
+    raw.push({
       kind: 'tombstone',
       title: `翻车档案：${t.emoji} ${t.title}`,
       code: `墓碑廊 · ${t.year}`,
@@ -95,53 +128,82 @@ function buildIndex(): DocChunk[] {
     });
   }
 
-  _chunks = out;
-  return out;
-}
+  const df = new Map<string, number>();
+  let totalLen = 0;
 
-function tokenize(text: string): string[] {
-  const clean = text.toLowerCase().replace(/[^\u4e00-\u9fa5a-z0-9]+/g, ' ');
-  const tokens: string[] = [];
-  for (const seg of clean.split(/\s+/)) {
-    if (!seg) continue;
-    if (/^[a-z0-9]+$/.test(seg)) {
-      tokens.push(seg);
-    } else {
-      tokens.push(seg);
-      // Add bigrams for Chinese semantic matching
-      for (let i = 0; i < seg.length - 1; i++) {
-        tokens.push(seg.slice(i, i + 2));
-      }
+  const docs: IndexedDoc[] = raw.map((ch) => {
+    // Title boosted 2x in term frequency
+    const tokens = [...tokenize(ch.title), ...tokenize(ch.title), ...tokenize(ch.body)];
+    const tf = new Map<string, number>();
+    for (const tok of tokens) {
+      tf.set(tok, (tf.get(tok) ?? 0) + 1);
     }
-  }
-  return tokens;
+    for (const uniqTok of tf.keys()) {
+      df.set(uniqTok, (df.get(uniqTok) ?? 0) + 1);
+    }
+    totalLen += tokens.length;
+    return { ...ch, tf, dl: Math.max(1, tokens.length) };
+  });
+
+  _index = {
+    docs,
+    N: docs.length,
+    avgdl: docs.length > 0 ? totalLen / docs.length : 1,
+    df,
+  };
+  return _index;
 }
 
-/** 100% Offline Local RAG Engine: retrieves top-3 cited chunks and synthesizes a clear answer */
+export function getBm25Stats(): { docCount: number; vocabSize: number; avgDocLength: number } {
+  const idx = buildIndex();
+  return {
+    docCount: idx.N,
+    vocabSize: idx.df.size,
+    avgDocLength: Number(idx.avgdl.toFixed(1)),
+  };
+}
+
+/** Offline Okapi BM25 + Chinese Bigram + Domain Synonym RAG Engine */
 export function queryLocalRag(question: string): RagResponse {
-  const chunks = buildIndex();
+  const idx = buildIndex();
   const qLower = question.toLowerCase().trim();
   const baseTokens = tokenize(qLower);
 
-  // Expand query with domain synonyms
-  const expanded = new Set<string>(baseTokens);
+  // Build weighted query term map: original terms = 1.0, synonym expansions = 0.55
+  const queryWeights = new Map<string, number>();
+  for (const tok of baseTokens) {
+    queryWeights.set(tok, 1.0);
+  }
   for (const [k, vals] of Object.entries(SYNONYMS)) {
     if (qLower.includes(k) || vals.some((v) => qLower.includes(v))) {
-      expanded.add(k);
-      vals.forEach((v) => expanded.add(v));
+      for (const syn of [k, ...vals]) {
+        for (const synTok of tokenize(syn)) {
+          if (!queryWeights.has(synTok)) {
+            queryWeights.set(synTok, 0.55);
+          }
+        }
+      }
     }
   }
 
-  const scored = chunks.map((ch) => {
-    const hay = (ch.title + ' ' + ch.body).toLowerCase();
+  const scored = idx.docs.map((doc) => {
     let score = 0;
-    expanded.forEach((tok) => {
-      if (tok.length >= 2 && hay.includes(tok)) {
-        score += ch.title.toLowerCase().includes(tok) ? 4.5 : 1.6;
-      }
-    });
-    if (qLower.length >= 2 && hay.includes(qLower)) score += 6;
-    return { ch, score };
+    for (const [term, weight] of queryWeights.entries()) {
+      const freq = doc.tf.get(term) ?? 0;
+      if (freq === 0) continue;
+      const docFreq = idx.df.get(term) ?? 0;
+      // Standard Okapi BM25 IDF with Lucene non-negative smoothing
+      const idf = Math.log(1 + (idx.N - docFreq + 0.5) / (docFreq + 0.5));
+      const tfNorm =
+        (freq * (BM25_K1 + 1)) /
+        (freq + BM25_K1 * (1 - BM25_B + BM25_B * (doc.dl / idx.avgdl)));
+      score += weight * idf * tfNorm;
+    }
+    if (qLower.length >= 2) {
+      if (doc.title.toLowerCase().includes(qLower)) score += 3.0;
+      else if (doc.body.toLowerCase().includes(qLower)) score += 1.2;
+    }
+    return { ch: doc, score };
   });
 
   scored.sort((a, b) => b.score - a.score);
@@ -150,7 +212,7 @@ export function queryLocalRag(question: string): RagResponse {
   if (top.length === 0) {
     return {
       answer:
-        '我已检索全馆 12 座展馆、24 篇顶会文献与 18 条识词释义，暂未找到完全匹配的词条。你可以试试问我关于「幻觉」「涌现」「AI 纠错」「Deepfake 换脸」「算法歧视」「失控 Agent」或「模型坍塌」的问题！',
+        '我已用离线 Okapi BM25 检索全馆 12 座展馆、24 篇经典文献与 18 条识词释义，暂未找到完全匹配的词条。你可以试试问我关于「幻觉」「涌现」「AI 纠错」「Deepfake 换脸」「算法歧视」「失控 Agent」或「模型坍塌」的问题！',
       citations: [],
       suggestedQuestions: [
         '为什么说大模型“涌现”可能是海市蜃楼？',
@@ -164,12 +226,12 @@ export function queryLocalRag(question: string): RagResponse {
   const primary = top[0].ch;
   const secondary = top[1]?.ch;
 
-  let answer = `根据本馆馆藏资料检索（共命中 ${top.length} 条权威出处）：\n\n`;
+  let answer = `根据本馆馆藏资料（Okapi BM25 检索，命中 ${top.length} 条馆藏出处）：\n\n`;
   answer += `1. 【核心解答】（引自 ${primary.code}）：${primary.snippet}\n`;
   if (secondary) {
     answer += `\n2. 【延伸印证】（引自 ${secondary.code}）：${secondary.snippet}`;
   }
-  answer += `\n\n💡 点击下方溯源引用卡片，可直接步入对应展馆亲手验证，或在《文献知见录》中查阅完整顶会论文。`;
+  answer += `\n\n💡 点击下方溯源引用卡片，可直接步入对应展馆亲手验证，或在《文献知见录》中查阅完整文献档案。`;
 
   return {
     answer,

@@ -61,7 +61,7 @@ export const ExhibitM12Collapse: React.FC<Props> = ({ onComplete }) => {
   const scenarioId: CollapseScenarioId =
     mode === 'challenge' ? 'transfer_rare_archive' : 'standard_encyclopedia';
 
-  // 100% REAL Shumailov (Nature 2024) 3-mode GMM EM + Monte Carlo collapse engine
+  // Shumailov (Nature 2024)-inspired 3-mode GMM EM + Monte Carlo simulation (with demo-acceleration terms)
   const sim = useMemo(
     () =>
       runCollapseSimulation({
@@ -499,6 +499,9 @@ export const ExhibitM12Collapse: React.FC<Props> = ({ onComplete }) => {
                 {snap.fittedComponents
                   .map((c, i) => `μ${i}=${c.mean.toFixed(2)}(w=${(c.weight * 100).toFixed(0)}%,σ=${c.std.toFixed(2)})`)
                   .join(' · ')}
+                <span style={{ display: 'block', marginTop: 4, color: 'rgba(245,232,212,0.58)' }}>
+                  注：为在 15 代内清晰呈现长尾蒸发，合成采样含演示加速项（sharpening α=1.24, truncation=1.9σ, EM shrink=0.96）；KL 散度相对 KDE 数值积分求得。
+                </span>
               </span>
             )}
           </div>

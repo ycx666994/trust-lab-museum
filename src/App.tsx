@@ -79,6 +79,53 @@ type Route =
   | { view: 'cloudgames' }
   | { view: 'maze3d' };
 
+type SimpleView = Exclude<Route['view'], 'exhibit'>;
+
+const ROUTE_LABELS: Record<SimpleView, string> = {
+  exterior: '博物馆外观广场',
+  atrium: '大厅三维地图',
+  tours: '选择游览方式',
+  guides: '选择专属导游',
+  prologue: '序厅 · 守馆人叙事',
+  graph: '织识 · 知识图谱',
+  literature: 'AI 失效文献知见录',
+  glossary: '识词释义',
+  vault: '地下自主科研实验室',
+  redpen: '红笔排雷室',
+  rogue: '黑心 AI 模拟器',
+  cloudgames: '云游戏专区',
+  maze3d: '指标塔 · 3D 迷宫',
+  machine: '00 号可开机裸机',
+  infamy: 'AI 翻车墓碑廊',
+  courtroom: 'AI 审讯法庭',
+  timeline: '50 年时间长河',
+  studio: '我的私人策展室',
+  passport: '审计护照与纪念票根',
+  wall: '观众翻车投稿墙',
+  arena: '鉴伪官挑战赛',
+};
+
+const VALID_SIMPLE_VIEWS = new Set<string>(Object.keys(ROUTE_LABELS));
+
+function routeToHash(r: Route): string {
+  if (r.view === 'exterior') return '#/';
+  if (r.view === 'exhibit') return `#/exhibit/${r.id}`;
+  return `#/${r.view}`;
+}
+
+function hashToRoute(hash: string): Route {
+  const cleaned = hash.replace(/^#\/?/, '').trim().toLowerCase();
+  if (!cleaned) return { view: 'exterior' };
+  const parts = cleaned.split('/');
+  if (parts[0] === 'exhibit' && parts[1] && parts[1] in EXHIBITS) {
+    return { view: 'exhibit', id: parts[1] as ExhibitId };
+  }
+  if (VALID_SIMPLE_VIEWS.has(parts[0])) {
+    return { view: parts[0] as SimpleView } as Route;
+  }
+  return { view: 'exterior' };
+}
+
 const ATRIUM_GUIDES: Record<PersonaId, string> = {
   wu: '欢迎来到全新 7.0 实体感线上博物馆！在三维室内全景图里直接点击任意金色地标就能进馆，不懂的概念随时点右上角「AI 智能问答」！',
   ce: '点击左上角「≡」打开敦煌风格馆藏总目，内含 24 篇顶会《文献知见录》、识词释义翻翻卡与地下自主科研双子星实验室。',
@@ -93,7 +140,29 @@ const STORAGE_GUIDE = 'trustlab.v9.guide';
 const STORAGE_AUTO_VOICE = 'trustlab.v13.auto_voice';
 
 export const App: React.FC = () => {
-  const [route, setRoute] = useState<Route>({ view: 'exterior' });
+  const [route, setRoute] = useState<Route>(() => hashToRoute(window.location.hash));
+
+  // Bidirectional Hash URL sync for GitHub Pages (supports refresh, Back/Forward, and direct exhibit links)
+  useEffect(() => {
+    const target = routeToHash(route);
+    if (window.location.hash !== target) {
+      window.location.hash = target;
+    }
+  }, [route]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = hashToRoute(window.location.hash);
+      setRoute((prev) => {
+        if (prev.view === next.view && (prev.view !== 'exhibit' || (next.view === 'exhibit' && prev.id === next.id))) {
+          return prev;
+        }
+        return next;
+      });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   const [soundOn, setSoundOn] = useState(true);
   const [autoVoiceOn, setAutoVoiceOn] = useState<boolean>(() => {
     try {
@@ -402,47 +471,9 @@ export const App: React.FC = () => {
   const backdrop = getBackdrop();
 
   const breadcrumbLabel =
-    route.view === 'atrium'
-      ? '大厅三维地图'
-      : route.view === 'tours'
-      ? '选择游览方式'
-      : route.view === 'guides'
-      ? '选择专属导游'
-      : route.view === 'prologue'
-      ? '序厅 · 守馆人叙事'
-      : route.view === 'graph'
-      ? '织识 · 知识图谱'
-      : route.view === 'literature'
-      ? 'AI 失效文献知见录'
-      : route.view === 'glossary'
-      ? '识词释义'
-      : route.view === 'exhibit'
+    route.view === 'exhibit'
       ? `展馆 ${EXHIBITS[route.id].number} · ${EXHIBITS[route.id].title}`
-      : route.view === 'vault'
-      ? '地下自主科研实验室'
-      : route.view === 'redpen'
-      ? '红笔排雷室'
-      : route.view === 'rogue'
-      ? '黑心 AI 模拟器'
-      : route.view === 'cloudgames'
-      ? '云游戏专区'
-      : route.view === 'maze3d'
-      ? '指标塔 · 3D 迷宫'
-      : route.view === 'machine'
-      ? '00 号可开机裸机'
-      : route.view === 'infamy'
-      ? 'AI 翻车墓碑廊'
-      : route.view === 'courtroom'
-      ? 'AI 审讯法庭'
-      : route.view === 'timeline'
-      ? '50 年时间长河'
-      : route.view === 'studio'
-      ? '我的私人策展室'
-      : route.view === 'passport'
-      ? '审计护照与纪念票根'
-      : route.view === 'wall'
-      ? '观众翻车投稿墙'
-      : '鉴伪官挑战赛';
+      : ROUTE_LABELS[route.view];
 
   const renderExhibitBody = (id: ExhibitId) => {
     const done = () => stampExhibit(id);
