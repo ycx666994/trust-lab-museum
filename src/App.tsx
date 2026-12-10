@@ -207,6 +207,8 @@ export const App: React.FC = () => {
   const [showDrawer, setShowDrawer] = useState(false);
   const [showRag, setShowRag] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authPromptReason, setAuthPromptReason] = useState<string | null>(null);
+  const [pendingExteriorDest, setPendingExteriorDest] = useState<ExteriorDestination | null>(null);
   const [visitor, setVisitor] = useState<VisitorAccount | null>(() => loadCurrentAccount());
   const [perksTick, setPerksTick] = useState(0);
   const activeVisitor: VisitorAccount = visitor ?? {
@@ -417,7 +419,10 @@ export const App: React.FC = () => {
 
   const handleExteriorEnter = (dest: ExteriorDestination) => {
     if (!visitor) {
-      setVisitor(ensureVisitorAccount());
+      setPendingExteriorDest(dest);
+      setAuthPromptReason('🏛️ 入馆前请先亲手创建昵称或选择已有昵称登录，完成后将自动带您入馆！');
+      setShowAuthModal(true);
+      return;
     }
     if (dest === 'guides') setGuideFromExterior(true);
     setRoute({ view: dest });
@@ -436,6 +441,11 @@ export const App: React.FC = () => {
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        if (route.view === 'exterior' && !visitor) {
+          setAuthPromptReason('🏛️ 请先完成访客昵称注册或登录后再使用全馆检索入馆！');
+          setShowAuthModal(true);
+          return;
+        }
         setShowPalette((v) => !v);
         return;
       }
@@ -530,10 +540,17 @@ export const App: React.FC = () => {
           lang={lang}
           onToggleLang={toggleLang}
           visitor={visitor}
-          onOpenAuth={() => setShowAuthModal(true)}
+          onOpenAuth={() => {
+            setPendingExteriorDest(null);
+            setAuthPromptReason(null);
+            setShowAuthModal(true);
+          }}
+          onRequireAuthForEnter={(dest) => {
+            setPendingExteriorDest(dest);
+            setAuthPromptReason('🏛️ 入馆前请先亲手创建昵称或选择已有昵称登录，完成后将自动带您步入博物馆！');
+            setShowAuthModal(true);
+          }}
           onEnter={handleExteriorEnter}
-          onOpenDrawer={() => setShowDrawer(true)}
-          onOpenRag={() => setShowRag(true)}
         />
       )}
 
@@ -1061,12 +1078,24 @@ export const App: React.FC = () => {
       {showAuthModal && (
         <VisitorAuthModal
           currentVisitor={visitor}
+          promptReason={authPromptReason}
           onSelectVisitor={(acc) => {
             setVisitor(acc);
             setPerksTick((n) => n + 1);
+            setAuthPromptReason(null);
             showToast(`欢迎入馆，${acc.avatar} ${acc.nickname}！你的专属名牌已全程佩戴。`);
+            if (pendingExteriorDest) {
+              const dest = pendingExteriorDest;
+              setPendingExteriorDest(null);
+              if (dest === 'guides') setGuideFromExterior(true);
+              setRoute({ view: dest });
+            }
           }}
-          onClose={() => setShowAuthModal(false)}
+          onClose={() => {
+            setShowAuthModal(false);
+            setPendingExteriorDest(null);
+            setAuthPromptReason(null);
+          }}
         />
       )}
 

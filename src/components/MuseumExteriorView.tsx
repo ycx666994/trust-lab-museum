@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Compass, Globe, LogIn, Menu, Sparkles, UserCheck } from 'lucide-react';
+import { ArrowRight, Compass, Globe, LogIn, UserCheck } from 'lucide-react';
 import { Lang, MUSEUM_I18N } from '../data/i18n';
 import { VisitorAccount, computeVisitorPerks } from '../data/visitorProfile';
 import { museumAudio } from '../engines/audio';
@@ -12,9 +12,8 @@ interface MuseumExteriorViewProps {
   onToggleLang?: () => void;
   visitor: VisitorAccount | null;
   onOpenAuth: () => void;
+  onRequireAuthForEnter: (dest: ExteriorDestination) => void;
   onEnter: (dest: ExteriorDestination) => void;
-  onOpenDrawer: () => void;
-  onOpenRag: () => void;
 }
 
 /**
@@ -26,9 +25,8 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
   onToggleLang,
   visitor,
   onOpenAuth,
+  onRequireAuthForEnter,
   onEnter,
-  onOpenDrawer,
-  onOpenRag,
 }) => {
   const t = MUSEUM_I18N[lang];
   const perks = visitor ? computeVisitorPerks(visitor.nickname) : null;
@@ -37,6 +35,11 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
 
   const handleEnter = (dest: ExteriorDestination) => {
     if (entering) return;
+    if (!visitor) {
+      museumAudio.click();
+      onRequireAuthForEnter(dest);
+      return;
+    }
     museumAudio.chime();
     setEntering(true);
     window.setTimeout(() => onEnter(dest), 480);
@@ -97,38 +100,14 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
           color: '#fff8ee',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <button
-            onClick={() => {
-              museumAudio.click();
-              onOpenDrawer();
-            }}
-            aria-label="打开博物馆目录抽屉"
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: '50%',
-              background: 'rgba(125, 53, 43, 0.78)',
-              border: '1px solid rgba(242, 213, 126, 0.6)',
-              color: '#fff8ee',
-              display: 'grid',
-              placeItems: 'center',
-              cursor: 'pointer',
-              backdropFilter: 'blur(8px)',
-            }}
-          >
-            <Menu size={20} />
-          </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="brand-emblem">失</div>
-            <div>
-              <div className="font-serif" style={{ fontSize: 18, fontWeight: 900, textShadow: '0 2px 10px rgba(0,0,0,0.45)' }}>
-                {t.brandTitle}
-              </div>
-              <div className="font-mono" style={{ fontSize: 10, letterSpacing: '0.16em', color: '#f5dfb0' }}>
-                TRUST LAB DIGITAL MUSEUM
-              </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="brand-emblem">失</div>
+          <div>
+            <div className="font-serif" style={{ fontSize: 18, fontWeight: 900, textShadow: '0 2px 10px rgba(0,0,0,0.45)' }}>
+              {t.brandTitle}
+            </div>
+            <div className="font-mono" style={{ fontSize: 10, letterSpacing: '0.16em', color: '#f5dfb0' }}>
+              TRUST LAB DIGITAL MUSEUM
             </div>
           </div>
         </div>
@@ -212,28 +191,6 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
               <Globe size={14} /> {lang === 'zh' ? 'EN' : '中文'}
             </button>
           )}
-          <button
-            onClick={() => {
-              museumAudio.click();
-              onOpenRag();
-            }}
-            style={{
-              padding: '8px 18px',
-              borderRadius: 999,
-              background: 'rgba(255, 250, 242, 0.92)',
-              border: '1px solid rgba(168, 122, 36, 0.5)',
-              color: '#5a251e',
-              fontWeight: 700,
-              fontSize: 13,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              boxShadow: '0 6px 18px rgba(0,0,0,0.25)',
-            }}
-          >
-            <Sparkles size={14} color="#7d352b" /> {t.exteriorRagBtn}
-          </button>
         </div>
       </header>
 
@@ -309,6 +266,22 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
             <Compass size={16} color="#7d352b" /> {t.exteriorToursBtn}
           </button>
         </div>
+
+        {!visitor && (
+          <div
+            style={{
+              fontSize: 12.2,
+              color: '#fde68a',
+              background: 'rgba(20, 14, 10, 0.62)',
+              border: '1px solid rgba(242, 213, 126, 0.42)',
+              padding: '5px 14px',
+              borderRadius: 999,
+              backdropFilter: 'blur(6px)',
+            }}
+          >
+            入馆提示：请先亲手完成访客昵称注册或登录，即可佩戴专属名牌步入博物馆
+          </div>
+        )}
       </motion.div>
     </div>
   );

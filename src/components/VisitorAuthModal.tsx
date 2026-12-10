@@ -14,12 +14,14 @@ import { museumAudio } from '../engines/audio';
 
 interface VisitorAuthModalProps {
   currentVisitor: VisitorAccount | null;
+  promptReason?: string | null;
   onSelectVisitor: (acc: VisitorAccount) => void;
   onClose: () => void;
 }
 
 export const VisitorAuthModal: React.FC<VisitorAuthModalProps> = ({
   currentVisitor,
+  promptReason,
   onSelectVisitor,
   onClose,
 }) => {
@@ -173,6 +175,23 @@ export const VisitorAuthModal: React.FC<VisitorAuthModalProps> = ({
         </div>
 
         <div style={{ padding: '20px 22px' }}>
+          {promptReason && (
+            <div
+              style={{
+                marginBottom: 14,
+                padding: '9px 12px',
+                borderRadius: 8,
+                background: 'rgba(242, 213, 126, 0.14)',
+                border: '1px solid rgba(242, 213, 126, 0.45)',
+                color: '#fde68a',
+                fontSize: 12.4,
+                lineHeight: 1.55,
+                fontWeight: 700,
+              }}
+            >
+              {promptReason}
+            </div>
+          )}
           {mode === 'register' ? (
             <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
               <div style={{ fontSize: 12.6, color: 'rgba(245,232,212,0.75)', lineHeight: 1.6 }}>
