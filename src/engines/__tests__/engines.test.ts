@@ -171,20 +171,30 @@ describe('5. Offline Okapi BM25 RAG Engine (localRag.ts)', () => {
 });
 
 describe('6. Trust Lab 20.0 Exam Bank, Leaderboard & Murder Mystery Integrity', () => {
-  it('contains 5 distinct exam papers with strictly 20 valid questions each (100 total)', () => {
+  it('contains 5 distinct exam papers with strictly 20 valid, balanced, anti-length-bias questions each (100 total)', () => {
     expect(EXAM_PAPERS.length).toBe(5);
     const seenIds = new Set<string>();
+    let longestIsCorrect = 0;
+
     for (const paper of EXAM_PAPERS) {
       expect(paper.questions.length).toBe(20);
+      const ansDist = [0, 0, 0, 0];
       for (const q of paper.questions) {
         expect(seenIds.has(q.id)).toBe(false);
         seenIds.add(q.id);
         expect(q.options.length).toBe(4);
         expect(q.answer).toBeGreaterThanOrEqual(0);
         expect(q.answer).toBeLessThanOrEqual(3);
+        ansDist[q.answer]++;
+        const maxLen = Math.max(...q.options.map((o) => o.length));
+        if (q.options[q.answer].length === maxLen) longestIsCorrect++;
       }
+      // Every paper must distribute A/B/C/D evenly (5 each!)
+      expect(ansDist).toEqual([5, 5, 5, 5]);
     }
     expect(seenIds.size).toBe(100);
+    // Prevent "pick longest option" gaming (< 40% across all 100 questions)
+    expect(longestIsCorrect).toBeLessThan(40);
   });
 
   it('sorts leaderboard by score descending then duration ascending, assigning 状元/榜眼/探花', () => {
