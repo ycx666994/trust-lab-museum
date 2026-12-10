@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Compass, Globe, Menu, Sparkles } from 'lucide-react';
+import { ArrowRight, Compass, Globe, LogIn, Menu, Sparkles, UserCheck } from 'lucide-react';
 import { Lang, MUSEUM_I18N } from '../data/i18n';
+import { VisitorAccount, computeVisitorPerks } from '../data/visitorProfile';
 import { museumAudio } from '../engines/audio';
 
 export type ExteriorDestination = 'guides' | 'tours';
@@ -9,6 +10,8 @@ export type ExteriorDestination = 'guides' | 'tours';
 interface MuseumExteriorViewProps {
   lang?: Lang;
   onToggleLang?: () => void;
+  visitor: VisitorAccount | null;
+  onOpenAuth: () => void;
   onEnter: (dest: ExteriorDestination) => void;
   onOpenDrawer: () => void;
   onOpenRag: () => void;
@@ -21,11 +24,14 @@ interface MuseumExteriorViewProps {
 export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
   lang = 'zh',
   onToggleLang,
+  visitor,
+  onOpenAuth,
   onEnter,
   onOpenDrawer,
   onOpenRag,
 }) => {
   const t = MUSEUM_I18N[lang];
+  const perks = visitor ? computeVisitorPerks(visitor.nickname) : null;
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [entering, setEntering] = useState(false);
 
@@ -147,6 +153,41 @@ export const MuseumExteriorView: React.FC<MuseumExteriorViewProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button
+            onClick={() => {
+              museumAudio.click();
+              onOpenAuth();
+            }}
+            style={{
+              padding: '8px 15px',
+              borderRadius: 999,
+              background: visitor ? 'rgba(125, 53, 43, 0.85)' : 'rgba(20, 14, 10, 0.65)',
+              border: '1px solid rgba(242, 213, 126, 0.72)',
+              color: '#fff8ee',
+              fontWeight: 800,
+              fontSize: 12.8,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              backdropFilter: 'blur(8px)',
+              boxShadow: '0 6px 18px rgba(0,0,0,0.28)',
+            }}
+          >
+            {visitor ? (
+              <>
+                <UserCheck size={14} color="#fde68a" />
+                <span>{visitor.avatar}</span>
+                {perks?.titleLabel && <span style={{ color: '#fde68a', fontSize: 11.5 }}>{perks.titleLabel}</span>}
+                <span>{visitor.nickname}</span>
+              </>
+            ) : (
+              <>
+                <LogIn size={14} color="#fde68a" /> 访客登录 / 注册昵称
+              </>
+            )}
+          </button>
+
           {onToggleLang && (
             <button
               onClick={() => {

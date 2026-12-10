@@ -8,6 +8,7 @@ import {
   Cloud,
   Compass,
   Cpu,
+  Crown,
   Flame,
   FlaskConical,
   Landmark,
@@ -38,6 +39,8 @@ export type DrawerRoute =
   | 'machine'
   | 'infamy'
   | 'cloudgames'
+  | 'murder'
+  | 'exam'
   | 'wall'
   | 'arena'
   | 'studio'
@@ -165,15 +168,23 @@ export const MuseumDrawer: React.FC<MuseumDrawerProps> = ({
       items: [
         {
           label: '☁️ 云游戏专区',
-          sub: '3D 迷宫 · 黑心 AI · 红笔排雷 · 审讯法庭',
+          sub: '黑箱罗生门剧本杀 · 3D 迷宫 · 黑心 AI · 审讯法庭',
           icon: <Cloud size={17} />,
           active:
             currentView === 'cloudgames' ||
+            currentView === 'murder' ||
             currentView === 'maze3d' ||
             currentView === 'rogue' ||
             currentView === 'redpen' ||
             currentView === 'courtroom',
           action: () => onNavigate('cloudgames'),
+        },
+        {
+          label: '🏛️ 科举殿试 · 考场与金榜',
+          sub: '5 套 20 题满百考卷 · 状元/榜眼/探花实时榜',
+          icon: <Crown size={17} />,
+          active: currentView === 'exam',
+          action: () => onNavigate('exam'),
         },
         {
           label: '鉴伪官挑战赛',

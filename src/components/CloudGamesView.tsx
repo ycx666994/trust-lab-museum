@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Cloud,
   Compass,
+  FileSearch,
   Flame,
   Gavel,
   PenTool,
@@ -15,7 +16,7 @@ import { museumAudio } from '../engines/audio';
 
 interface CloudGamesViewProps {
   onBack: () => void;
-  onLaunchGame: (game: 'maze3d' | 'rogue' | 'redpen' | 'courtroom') => void;
+  onLaunchGame: (game: 'maze3d' | 'murder' | 'rogue' | 'redpen' | 'courtroom') => void;
 }
 
 function getMazeBest(): string | null {
@@ -102,9 +103,59 @@ export const CloudGamesView: React.FC<CloudGamesViewProps> = ({
           在高压博弈与 3D 迷宫中，练就识破 AI 的实战直觉
         </h1>
         <p style={{ margin: 0, fontSize: 14, color: 'var(--stage-sub)' }}>
-          100% 浏览器原生实时渲染、零等待即点即玩。四大原创高挑战互动云游戏，覆盖 3D 逃生、反派博弈、限时盲审与法庭断案。
+          100% 浏览器原生实时渲染、零等待即点即玩。五大原创高挑战互动云游戏，覆盖烧脑多支线剧本杀、3D 逃生、反派博弈、限时盲审与法庭断案。
         </p>
       </div>
+
+      {/* NEW Flagship Murder Mystery Hero Card */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="vitrine-panel"
+        style={{
+          padding: 24,
+          marginBottom: 18,
+          background: 'linear-gradient(135deg, #1b131a 0%, #371925 55%, #161017 100%)',
+          borderColor: 'rgba(242, 213, 126, 0.72)',
+          color: '#fff8ee',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 18,
+        }}
+      >
+        <div style={{ flex: 1, minWidth: 280 }}>
+          <div className="font-mono" style={{ fontSize: 11.5, color: '#f2d57e', letterSpacing: '0.14em', marginBottom: 6 }}>
+            NEW FLAGSHIP · 多人物 × 三大案 × 多支线烧脑推理剧本杀
+          </div>
+          <h2 className="font-serif" style={{ margin: '0 0 8px', fontSize: 25, fontWeight: 900 }}>
+            《黑箱罗生门》· AI 失效硬核侦探剧本杀
+          </h2>
+          <p style={{ margin: '0 0 12px', fontSize: 13.8, color: 'rgba(255,244,226,0.85)', lineHeight: 1.7 }}>
+            《千亿急诊室误诊》《500 万幽灵转账》《神迹大模型崩塌发布会》三大原创烧脑案宗！每案 5 位嫌疑人、有限 AP 搜证、当面出示证物击破谎言、触发隐藏支线与 S/A/冤案三重结局！
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.8, color: '#fde68a' }}>
+            <span>🔎 3 桩完整大案</span>
+            <span>·</span>
+            <span>👥 15 位嫌疑人</span>
+            <span>·</span>
+            <span>⚡ 隐藏支线与多结局</span>
+            <span>·</span>
+            <span>🏆 殿试功名可享 +2 AP 特权</span>
+          </div>
+        </div>
+        <button
+          className="btn-brass"
+          style={{ padding: '12px 24px', fontSize: 14.8 }}
+          onClick={() => {
+            museumAudio.chime();
+            onLaunchGame('murder');
+          }}
+        >
+          <FileSearch size={17} /> 启封案宗 · 开局推理 <ArrowRight size={16} />
+        </button>
+      </motion.div>
 
       {/* Flagship Featured Hero Game: 指标塔 · 3D 迷宫 */}
       <motion.div

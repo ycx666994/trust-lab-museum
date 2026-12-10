@@ -308,7 +308,15 @@ export const Maze3DGameView: React.FC<Maze3DGameViewProps> = ({
 }) => {
   const [diff, setDiff] = useState<Difficulty>('standard');
   const [muted, setMuted] = useState(false);
-  const [sens, setSens] = useState(1.0);
+  const [sens, setSens] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('trustlab.v20.maze_sens'));
+      if (Number.isFinite(saved) && saved >= 0.3 && saved <= 1.8) return saved;
+    } catch {
+      // ignore
+    }
+    return 0.75;
+  });
   const [locked, setLocked] = useState(false);
   const [activeGate, setActiveGate] = useState<GateEntity | null>(null);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
@@ -512,7 +520,8 @@ export const Maze3DGameView: React.FC<Maze3DGameViewProps> = ({
     };
     const onMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement === canvasRef.current && worldRef.current.status === 'playing') {
-        worldRef.current.pa += e.movementX * 0.0026 * sensRef.current;
+        const clampedDx = Math.max(-55, Math.min(55, e.movementX));
+        worldRef.current.pa += clampedDx * 0.0010 * sensRef.current;
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -569,8 +578,8 @@ export const Maze3DGameView: React.FC<Maze3DGameViewProps> = ({
         w.elapsed += dt;
         const keys = keysRef.current;
 
-        // Turning via keyboard arrows or Q/R
-        const turnSpeed = 2.15;
+        // Turning via keyboard arrows or Q/R (scaled smoothly with sensitivity)
+        const turnSpeed = 1.45 * Math.min(1.5, Math.max(0.5, sensRef.current));
         if (keys['arrowleft'] || keys['q']) w.pa -= turnSpeed * dt;
         if (keys['arrowright']) w.pa += turnSpeed * dt;
 
@@ -1101,9 +1110,9 @@ export const Maze3DGameView: React.FC<Maze3DGameViewProps> = ({
           }}
           onMouseMove={(e) => {
             if (dragRef.current.active && !locked && worldRef.current.status === 'playing') {
-              const dx = e.clientX - dragRef.current.lastX;
+              const dx = Math.max(-60, Math.min(60, e.clientX - dragRef.current.lastX));
               dragRef.current.lastX = e.clientX;
-              worldRef.current.pa += dx * 0.006 * sensRef.current;
+              worldRef.current.pa += dx * 0.0032 * sensRef.current;
             }
           }}
           onMouseUp={() => {
@@ -1416,14 +1425,22 @@ export const Maze3DGameView: React.FC<Maze3DGameViewProps> = ({
             转身灵敏度
             <input
               type="range"
-              min={0.4}
-              max={2.2}
-              step={0.1}
+              min={0.3}
+              max={1.8}
+              step={0.05}
               value={sens}
-              onChange={(e) => setSens(Number(e.target.value))}
-              style={{ width: 84, accentColor: '#7d352b' }}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setSens(v);
+                try {
+                  localStorage.setItem('trustlab.v20.maze_sens', String(v));
+                } catch {
+                  // ignore
+                }
+              }}
+              style={{ width: 88, accentColor: '#7d352b' }}
             />
-            <span className="font-mono">{sens.toFixed(1)}×</span>
+            <span className="font-mono">{sens.toFixed(2)}×</span>
           </label>
           <button className="nav-pill" onClick={() => startNewRun(diff, false)}>
             <Flame size={13} /> 切换难度 / 重开

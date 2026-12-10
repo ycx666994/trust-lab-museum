@@ -129,8 +129,8 @@ export const PROVENANCE: Record<ExhibitId, ProvenanceRecord> = {
       formulaOrData: 'P_T(w_i) = exp(z_i / T) / Σ_j exp(z_j / T)  |  S.D.N.Y. 制裁罚金：$5,000',
       referenceUrl: 'https://arxiv.org/abs/1904.09751',
     },
-    limitations: '本展采用精选多领域 Top-8 候选词 Logits 做精确 Softmax/香农熵/Top-P 演算；00 号裸机中的 TLLM 为 4 阶字符 n-gram 模型（Stupid Backoff, λ=0.4，约 3000 字语料），用于教学可视化而非完整 Transformer。',
-    engineBasis: '浏览器实时演算精确 Softmax 温度缩放、香农熵 H(p)、困惑度 2^H 与 Top-P 核采样。',
+    limitations: '展台内的 8 个候选回答片段及分数为教学构造示意打分（非特定开源/闭源模型词表的单 token logits），旨在通过组 A（请求核实最高分）与组 B（虚构判例最高分）对照精确演示“低温只压缩抽样方差、不保证事实正确性”；00 号裸机中的 TLLM 为 4 阶字符 n-gram 模型（Stupid Backoff, λ=0.4，约 3000 字语料），用于教学可视化而非完整 Transformer。',
+    engineBasis: '教学构造双组对照候选分数（组 A 正确项排第一 vs 组 B 虚构项排第一），浏览器实时演算精确 Softmax(z/T)、香农熵 H(p)、困惑度 2^H 与 Top-P 核采样。',
     verificationScope: '完整复现贪心解码（T<0.2）、温度缩放与 Top-P 核采样对事实一致性的影响。',
     hotspots: [
       { id: 'h1', label: '热力学核心', detail: '采样温度 T 越高，词表概率分布越扁平，信息熵剧增。' },

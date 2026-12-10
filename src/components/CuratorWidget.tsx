@@ -242,8 +242,6 @@ export const CuratorWidget: React.FC<CuratorWidgetProps> = ({
                 </button>
                 <button
                   onClick={() => {
-                    stopGuideSpeech();
-                    setSpeaking(false);
                     museumAudio.click();
                     setOpen(false);
                   }}

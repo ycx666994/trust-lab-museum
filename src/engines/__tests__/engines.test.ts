@@ -5,6 +5,9 @@ import { runCollapseSimulation } from '../modelCollapse';
 import { evaluateCalibration, generateCalibSamples } from '../calibration';
 import { getSharedLM } from '../tllm';
 import { getBm25Stats, queryLocalRag } from '../localRag';
+import { EXAM_PAPERS } from '../../data/examBankData';
+import { MURDER_CASES } from '../../data/murderMysteryData';
+import { rankLabelByPosition, sortLeaderboard, BENCHMARK_RECORDS } from '../../data/visitorProfile';
 import type { ExhibitId } from '../../data/museumData';
 
 describe('1. Adversarial Classifier Engine (advNet.ts)', () => {
@@ -51,17 +54,25 @@ describe('1. Adversarial Classifier Engine (advNet.ts)', () => {
 });
 
 describe('2. Softmax Temperature & Kirchenbauer Watermark Engine (realLogits.ts & tllm.ts)', () => {
-  it('evaluateLogits sums to 1 and entropy rises with temperature', () => {
-    const legal = REAL_LOGIT_SCENARIOS[0];
-    const lowT = evaluateLogits(legal.tokens, 0.2, 1.0);
-    const highT = evaluateLogits(legal.tokens, 1.5, 1.0);
+  it('evaluateLogits sums to 1, entropy rises with T, and low T locks whichever candidate ranks #1 (Group A vs Group B)', () => {
+    const groupA = REAL_LOGIT_SCENARIOS[0]; // honest refusal ranks #1
+    const groupB = REAL_LOGIT_SCENARIOS[1]; // fabricated case ranks #1
 
-    const sumLow = lowT.probs.reduce((a, b) => a + b, 0);
-    const sumHigh = highT.probs.reduce((a, b) => a + b, 0);
-    expect(sumLow).toBeCloseTo(1, 6);
-    expect(sumHigh).toBeCloseTo(1, 6);
-    expect(highT.entropyBits).toBeGreaterThan(lowT.entropyBits);
-    expect(highT.hallucinationMass).toBeGreaterThan(lowT.hallucinationMass);
+    const lowA = evaluateLogits(groupA.tokens, 0.2, 1.0);
+    const highA = evaluateLogits(groupA.tokens, 1.5, 1.0);
+    const lowB = evaluateLogits(groupB.tokens, 0.2, 1.0);
+    const highB = evaluateLogits(groupB.tokens, 1.5, 1.0);
+
+    expect(lowA.probs.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+    expect(lowB.probs.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+    expect(highA.entropyBits).toBeGreaterThan(lowA.entropyBits);
+    expect(highB.entropyBits).toBeGreaterThan(lowB.entropyBits);
+
+    // Group A: lowering T reduces wrong-candidate probability
+    expect(lowA.hallucinationMass).toBeLessThan(highA.hallucinationMass);
+    // Group B: lowering T INCREASES wrong-candidate probability (locks the #1 hallucination!)
+    expect(lowB.hallucinationMass).toBeGreaterThan(highB.hallucinationMass);
+    expect(lowB.hallucinationMass).toBeGreaterThan(0.95);
   });
 
   it('computeWatermarkStats separates unwatermarked (|z|<2.5) from watermarked (z>3.0)', () => {
@@ -156,5 +167,61 @@ describe('5. Offline Okapi BM25 RAG Engine (localRag.ts)', () => {
     }
     const hitRate = hits / benchmark.length;
     expect(hitRate).toBeGreaterThanOrEqual(0.85);
+  });
+});
+
+describe('6. Trust Lab 20.0 Exam Bank, Leaderboard & Murder Mystery Integrity', () => {
+  it('contains 5 distinct exam papers with strictly 20 valid questions each (100 total)', () => {
+    expect(EXAM_PAPERS.length).toBe(5);
+    const seenIds = new Set<string>();
+    for (const paper of EXAM_PAPERS) {
+      expect(paper.questions.length).toBe(20);
+      for (const q of paper.questions) {
+        expect(seenIds.has(q.id)).toBe(false);
+        seenIds.add(q.id);
+        expect(q.options.length).toBe(4);
+        expect(q.answer).toBeGreaterThanOrEqual(0);
+        expect(q.answer).toBeLessThanOrEqual(3);
+      }
+    }
+    expect(seenIds.size).toBe(100);
+  });
+
+  it('sorts leaderboard by score descending then duration ascending, assigning 状元/榜眼/探花', () => {
+    const sample = [
+      ...BENCHMARK_RECORDS.slice(0, 2),
+      { id: 'u1', nickname: '快枪状元', avatar: '🔍' as const, paperId: 'grand_palace' as const, score: 100, durationSec: 95, date: '2026-12-10' },
+      { id: 'u2', nickname: '慢一点满分', avatar: '🦊' as const, paperId: 'grand_palace' as const, score: 100, durationSec: 140, date: '2026-12-10' },
+    ];
+    const sorted = sortLeaderboard(sample);
+    expect(sorted[0].nickname).toBe('快枪状元');
+    expect(sorted[1].nickname).toBe('慢一点满分');
+    expect(rankLabelByPosition(0, 100)).toBe('状元');
+    expect(rankLabelByPosition(1, 100)).toBe('榜眼');
+    expect(rankLabelByPosition(2, 95)).toBe('探花');
+    expect(rankLabelByPosition(0, 50)).toBe('书生');
+  });
+
+  it('verifies all 3 Murder Mystery cases have 5 suspects, valid culprits, mechanisms, and reachable hidden branches', () => {
+    expect(MURDER_CASES.length).toBe(3);
+    for (const c of MURDER_CASES) {
+      expect(c.suspects.length).toBe(5);
+      const suspectIds = new Set(c.suspects.map((s) => s.id));
+      const clueIds = new Set(c.clues.map((cl) => cl.id));
+      const mechIds = new Set(c.mechanismChoices.map((m) => m.id));
+
+      expect(suspectIds.has(c.solution.culpritId)).toBe(true);
+      expect(mechIds.has(c.solution.mechanismId)).toBe(true);
+      expect(clueIds.has(c.solution.keyClueIds[0])).toBe(true);
+      expect(clueIds.has(c.solution.keyClueIds[1])).toBe(true);
+      expect(clueIds.has(c.solution.hiddenAccompliceClueId)).toBe(true);
+
+      // Every suspect's weakness clue exists in the case
+      for (const s of c.suspects) {
+        expect(clueIds.has(s.weaknessClueId)).toBe(true);
+      }
+      // At least 2 hidden branch clues exist
+      expect(c.clues.filter((cl) => cl.isHiddenBranch).length).toBeGreaterThanOrEqual(2);
+    }
   });
 });

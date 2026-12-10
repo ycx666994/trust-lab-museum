@@ -7,6 +7,7 @@ import {
   Cloud,
   Compass,
   Cpu,
+  Crown,
   Flame,
   FlaskConical,
   Languages,
@@ -29,6 +30,7 @@ interface IndoorMapAtriumViewProps {
   onOpenRedPen: () => void;
   onOpenRogue: () => void;
   onOpenCloudGames: () => void;
+  onOpenExam: () => void;
   onOpenMachine: () => void;
   onOpenVault: () => void;
 }
@@ -69,6 +71,7 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
   onOpenRedPen,
   onOpenRogue,
   onOpenCloudGames,
+  onOpenExam,
   onOpenMachine,
   onOpenVault,
 }) => {
@@ -152,6 +155,29 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
               }}
             >
               <Compass size={15} /> 选择游览方式（4 种路线）
+            </button>
+
+            <button
+              onClick={() => {
+                museumAudio.chime();
+                onOpenExam();
+              }}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 999,
+                background: 'linear-gradient(135deg, #7d352b, #991b1b)',
+                border: '1px solid rgba(242, 213, 126, 0.78)',
+                color: '#fff8ee',
+                fontWeight: 800,
+                fontSize: 13,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                boxShadow: '0 6px 18px rgba(0,0,0,0.24)',
+              }}
+            >
+              <Crown size={15} color="#fde68a" /> 科举殿试 · 考场与状元榜
             </button>
 
             <button

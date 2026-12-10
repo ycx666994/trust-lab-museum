@@ -30,7 +30,14 @@ import { CommandPalette, PaletteAction } from './components/CommandPalette';
 import { ShortcutModal } from './components/ShortcutModal';
 import { CuratorWidget } from './components/CuratorWidget';
 import { GuideTourOverlay } from './components/GuideTourOverlay';
+import { VisitorAuthModal } from './components/VisitorAuthModal';
 import { GUIDE_CUSTOM_ROUTES, GuideStopTarget } from './data/guideRoutesData';
+import {
+  VisitorAccount,
+  computeVisitorPerks,
+  ensureVisitorAccount,
+  loadCurrentAccount,
+} from './data/visitorProfile';
 import { museumAudio } from './engines/audio';
 import { museumSoundscape, SoundZone } from './engines/ambientSoundscape';
 
@@ -52,6 +59,8 @@ const GuideSelectorView = lazy(() => import('./components/GuideSelectorView').th
 const PrologueView = lazy(() => import('./components/PrologueView').then((m) => ({ default: m.PrologueView })));
 const CloudGamesView = lazy(() => import('./components/CloudGamesView').then((m) => ({ default: m.CloudGamesView })));
 const Maze3DGameView = lazy(() => import('./components/Maze3DGameView').then((m) => ({ default: m.Maze3DGameView })));
+const MurderMysteryView = lazy(() => import('./components/MurderMysteryView').then((m) => ({ default: m.MurderMysteryView })));
+const ExamHallView = lazy(() => import('./components/ExamHallView').then((m) => ({ default: m.ExamHallView })));
 const CuratorStudioView = lazy(() => import('./components/CuratorStudioView').then((m) => ({ default: m.CuratorStudioView })));
 
 const ExhibitM1Mirage = lazy(() => import('./exhibits/ExhibitM1Mirage').then((m) => ({ default: m.ExhibitM1Mirage })));
@@ -77,7 +86,9 @@ type Route =
   | { view: 'glossary' }
   | { view: 'rogue' }
   | { view: 'cloudgames' }
-  | { view: 'maze3d' };
+  | { view: 'maze3d' }
+  | { view: 'murder' }
+  | { view: 'exam' };
 
 type SimpleView = Exclude<Route['view'], 'exhibit'>;
 
@@ -95,6 +106,8 @@ const ROUTE_LABELS: Record<SimpleView, string> = {
   rogue: '黑心 AI 模拟器',
   cloudgames: '云游戏专区',
   maze3d: '指标塔 · 3D 迷宫',
+  murder: '黑箱罗生门 · 剧本杀',
+  exam: '科举殿试 · 考场与金榜',
   machine: '00 号可开机裸机',
   infamy: 'AI 翻车墓碑廊',
   courtroom: 'AI 审讯法庭',
@@ -193,6 +206,19 @@ export const App: React.FC = () => {
   const [zenMode, setZenMode] = useState(false);
   const [showDrawer, setShowDrawer] = useState(false);
   const [showRag, setShowRag] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [visitor, setVisitor] = useState<VisitorAccount | null>(() => loadCurrentAccount());
+  const [perksTick, setPerksTick] = useState(0);
+  const activeVisitor: VisitorAccount = visitor ?? {
+    id: 'guest',
+    nickname: '未登记访客',
+    avatar: '🏮',
+    createdAt: '',
+  };
+  const visitorPerks = React.useMemo(
+    () => (visitor ? computeVisitorPerks(visitor.nickname) : null),
+    [visitor, perksTick],
+  );
   const [showIcebreaker, setShowIcebreaker] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -390,6 +416,9 @@ export const App: React.FC = () => {
   }, []);
 
   const handleExteriorEnter = (dest: ExteriorDestination) => {
+    if (!visitor) {
+      setVisitor(ensureVisitorAccount());
+    }
     if (dest === 'guides') setGuideFromExterior(true);
     setRoute({ view: dest });
   };
@@ -500,6 +529,8 @@ export const App: React.FC = () => {
         <MuseumExteriorView
           lang={lang}
           onToggleLang={toggleLang}
+          visitor={visitor}
+          onOpenAuth={() => setShowAuthModal(true)}
           onEnter={handleExteriorEnter}
           onOpenDrawer={() => setShowDrawer(true)}
           onOpenRag={() => setShowRag(true)}
@@ -635,6 +666,28 @@ export const App: React.FC = () => {
 
             <button
               className="nav-pill"
+              title="点击修改昵称或切换访客账号"
+              onClick={() => {
+                museumAudio.click();
+                setShowAuthModal(true);
+              }}
+              style={{
+                padding: '6px 12px',
+                fontSize: 12.2,
+                fontWeight: 800,
+                borderColor: 'rgba(180, 83, 9, 0.45)',
+                background: 'rgba(242, 213, 126, 0.16)',
+              }}
+            >
+              <span>{activeVisitor.avatar}</span>
+              {visitorPerks?.titleLabel && (
+                <span style={{ color: '#b45309', fontSize: 11.2 }}>{visitorPerks.titleLabel}</span>
+              )}
+              <span>{activeVisitor.nickname}</span>
+            </button>
+
+            <button
+              className="nav-pill"
               title="切换中英文界面 / Toggle Language"
               onClick={() => {
                 museumAudio.click();
@@ -717,6 +770,41 @@ export const App: React.FC = () => {
         </header>
       )}
 
+      {/* Floating Persistent Visitor Nameplate on fullscreen immersive views (guides / prologue / zenMode) */}
+      {(route.view === 'guides' || route.view === 'prologue' || (zenMode && route.view !== 'exterior')) && (
+        <button
+          type="button"
+          onClick={() => {
+            museumAudio.click();
+            setShowAuthModal(true);
+          }}
+          title="当前访客名牌（点击切换或修改昵称）"
+          style={{
+            position: 'fixed',
+            top: 16,
+            right: 20,
+            zIndex: 80,
+            padding: '6px 13px',
+            borderRadius: 999,
+            background: 'rgba(28, 19, 14, 0.82)',
+            border: '1px solid rgba(242, 213, 126, 0.65)',
+            color: '#fff8ee',
+            fontSize: 12.2,
+            fontWeight: 800,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            cursor: 'pointer',
+            backdropFilter: 'blur(8px)',
+            boxShadow: '0 6px 18px rgba(0,0,0,0.32)',
+          }}
+        >
+          <span>{activeVisitor.avatar}</span>
+          {visitorPerks?.titleLabel && <span style={{ color: '#fde68a', fontSize: 11 }}>{visitorPerks.titleLabel}</span>}
+          <span>{activeVisitor.nickname}</span>
+        </button>
+      )}
+
       {zenMode && route.view !== 'exterior' && (
         <button
           onClick={() => {
@@ -754,6 +842,7 @@ export const App: React.FC = () => {
               onOpenRedPen={() => setRoute({ view: 'redpen' })}
               onOpenRogue={() => setRoute({ view: 'rogue' })}
               onOpenCloudGames={() => setRoute({ view: 'cloudgames' })}
+              onOpenExam={() => setRoute({ view: 'exam' })}
               onOpenMachine={() => setRoute({ view: 'machine' })}
               onOpenVault={() => setRoute({ view: 'vault' })}
             />
@@ -862,6 +951,32 @@ export const App: React.FC = () => {
             />
           )}
 
+          {route.view === 'murder' && (
+            <MurderMysteryView
+              visitor={visitor ?? ensureVisitorAccount()}
+              onBack={() => setRoute({ view: 'cloudgames' })}
+              onOpenExam={() => setRoute({ view: 'exam' })}
+              onOpenExhibit={(id) => setRoute({ view: 'exhibit', id })}
+            />
+          )}
+
+          {route.view === 'exam' && (
+            <ExamHallView
+              visitor={visitor ?? ensureVisitorAccount()}
+              onOpenAuth={() => setShowAuthModal(true)}
+              onBack={() => setRoute({ view: 'atrium' })}
+              onOpenExhibit={(id) => setRoute({ view: 'exhibit', id })}
+              onOpenMurder={() => setRoute({ view: 'murder' })}
+              onExamCompleted={(paperId, score) => {
+                setPerksTick((n) => n + 1);
+                if (score >= 60) {
+                  lightKgNode(`exam_${paperId}`);
+                }
+                showToast(`殿试交卷成功！本次得分 ${score} 分，榜单与功名已实时更新！`);
+              }}
+            />
+          )}
+
           {route.view === 'infamy' && (
             <InfamyHallView
               onBack={() => setRoute({ view: 'atrium' })}
@@ -939,6 +1054,19 @@ export const App: React.FC = () => {
           onOpenSearch={() => setShowPalette(true)}
           onOpenRag={() => setShowRag(true)}
           onClose={() => setShowDrawer(false)}
+        />
+      )}
+
+      {/* Offline Visitor Registration / Login Modal */}
+      {showAuthModal && (
+        <VisitorAuthModal
+          currentVisitor={visitor}
+          onSelectVisitor={(acc) => {
+            setVisitor(acc);
+            setPerksTick((n) => n + 1);
+            showToast(`欢迎入馆，${acc.avatar} ${acc.nickname}！你的专属名牌已全程佩戴。`);
+          }}
+          onClose={() => setShowAuthModal(false)}
         />
       )}
 

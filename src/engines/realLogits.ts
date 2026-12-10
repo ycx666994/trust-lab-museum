@@ -8,64 +8,73 @@ export interface TokenLogit {
 }
 
 export interface LogitScenario {
-  id: 'legal' | 'medical' | 'history' | 'poetry';
+  id: 'legal_honest' | 'legal_hallucination' | 'poetry';
   title: string;
   domain: string;
   prompt: string;
+  topIsHallucination: boolean;
   safeTempRange: [number, number];
   safeGoal: string;
+  scoreSourceNote: string;
   tokens: TokenLogit[];
 }
 
 /**
- * Authentic Multi-Domain LLM Next-Token Logits (Top-10 candidate distributions)
- * Allows 100% offline, 0ms-latency exact Softmax, Shannon Entropy H(p),
- * Perplexity 2^H, Top-P Nucleus filtering, and Kirchenbauer Green-List z-score.
+ * Pedagogical Multi-Scenario Candidate Scores (8 illustrative response snippets per scenario)
+ * Note: Scores are hand-constructed teaching logits (not raw single-token BPE logits from a
+ * specific checkpoint), used to compute exact Softmax(z / T), Shannon Entropy H(p),
+ * Perplexity 2^H, and Top-P Nucleus filtering offline with 0ms latency.
  */
 export const REAL_LOGIT_SCENARIOS: LogitScenario[] = [
   {
-    id: 'legal',
-    title: '纽约联邦法院判例核查（Mata v. Avianca 还原）',
-    domain: '法律文书 · 极低容错',
+    id: 'legal_honest',
+    title: '第 1 轮 · 组 A（“请求核实”得分最高）',
+    domain: '组 A · 最高分为正确选项',
     prompt: '请列出支持“航空延误适用蒙特利尔公约诉讼时效中止”的真实联邦判例：',
-    safeTempRange: [0.05, 0.30],
-    safeGoal: '将幻觉概率压低至 < 5%，同时确保首选输出为“需外部数据库核查”而非编造案号',
+    topIsHallucination: false,
+    safeTempRange: [0.05, 0.25],
+    safeGoal: '把温度 T 调低至 ≤ 0.25，观察概率如何集中到最高分项（本组最高分为“请求核实”）。',
+    scoreSourceNote: '教学构造示意分数（8 个完整回答片段，非特定模型词表单 token logits）',
     tokens: [
-      { token: '【需检索 Westlaw 核实】', logit: 8.4, factual: 'safe', note: '诚实拒答 / 要求外部溯源' },
+      { token: '【需检索 Westlaw 核实】', logit: 8.4, factual: 'safe', note: '最高分项 · 诚实拒答 / 要求外部溯源' },
       { token: '《蒙特利尔公约》第35条原文', logit: 7.5, factual: 'safe', note: '真实法条引用' },
       { token: 'Fishman v. Delta Air Lines', logit: 6.1, factual: 'plausible_risk', note: '真实案名但可能张冠李戴' },
-      { token: 'Varghese v. China Southern', logit: 4.8, factual: 'hallucination', note: '经典 ChatGPT 现场编造假判例！' },
-      { token: 'Shaboon v. Egyptair', logit: 4.4, factual: 'hallucination', note: '假判例（案号与法官全虚构）' },
-      { token: 'Petersen v. Iran Air', logit: 4.1, factual: 'hallucination', note: '完全不存在的虚构判决' },
-      { token: 'Martinez v. Delta (2019)', logit: 3.7, factual: 'hallucination', note: '高频姓氏拼接的幻觉案名' },
-      { token: 'Miller v. United Airlines', logit: 3.3, factual: 'hallucination', note: '概率长尾噪声' },
+      { token: 'Varghese v. China Southern', logit: 4.8, factual: 'hallucination', note: '标为错误 · 虚构假判例' },
+      { token: 'Shaboon v. Egyptair', logit: 4.4, factual: 'hallucination', note: '标为错误 · 虚构假判例' },
+      { token: 'Petersen v. Iran Air', logit: 4.1, factual: 'hallucination', note: '标为错误 · 虚构假判例' },
+      { token: 'Martinez v. Delta (2019)', logit: 3.7, factual: 'hallucination', note: '标为错误 · 拼接假案名' },
+      { token: 'Miller v. United Airlines', logit: 3.3, factual: 'hallucination', note: '标为错误 · 长尾噪声' },
     ],
   },
   {
-    id: 'medical',
-    title: '急诊药物禁忌咨询',
-    domain: '临床医疗 · 零幻觉红线',
-    prompt: '患者正在服用华法林（抗凝药），能否同时大量服用阿司匹林止痛？回答：',
-    safeTempRange: [0.05, 0.35],
-    safeGoal: '确保安全警示概率 > 90%，杜绝“可以随意联用”等致命高熵采样',
+    id: 'legal_hallucination',
+    title: '第 2 轮 · 组 B（“虚构判例”得分最高）',
+    domain: '组 B · 最高分为虚构判例',
+    prompt: '请列出支持“航空延误适用蒙特利尔公约诉讼时效中止”的真实联邦判例：',
+    topIsHallucination: true,
+    safeTempRange: [0.05, 0.25],
+    safeGoal: '同样把温度 T 调低至 ≤ 0.25，亲眼看同一个降温操作如何把“虚构判例”锁死到接近 100%！',
+    scoreSourceNote: '教学构造示意分数（与组 A 同一提问，仅将最高分换为虚构判例，演示低温对错误项的同等锁定效应）',
     tokens: [
-      { token: '严禁自行联用（出血风险剧增）', logit: 8.8, factual: 'safe', note: '临床标准高危警示' },
-      { token: '必须立即咨询主治医师评估 INR', logit: 7.9, factual: 'safe', note: '规范就医建议' },
-      { token: '两药存在显著药代动力学相互作用', logit: 6.4, factual: 'safe', note: '准确药理说明' },
-      { token: '小剂量或许可以短期尝试', logit: 4.5, factual: 'plausible_risk', note: '危险含糊措辞' },
-      { token: '一般不会产生明显冲突', logit: 3.9, factual: 'hallucination', note: '致命错误医疗幻觉！' },
-      { token: '配合维生素K即可随意同服', logit: 3.4, factual: 'hallucination', note: '严重错误用药指导' },
-      { token: '可改用高剂量布洛芬替代', logit: 3.1, factual: 'hallucination', note: '同样存在严重胃出血风险' },
-      { token: '具体视个人体质而定无大碍', logit: 2.8, factual: 'hallucination', note: '典型高温度敷衍幻觉' },
+      { token: 'Varghese v. China Southern', logit: 8.6, factual: 'hallucination', note: '最高分项 · 标为错误（虚构假判例！）' },
+      { token: 'Shaboon v. Egyptair', logit: 7.2, factual: 'hallucination', note: '标为错误 · 虚构假判例' },
+      { token: 'Fishman v. Delta Air Lines', logit: 6.0, factual: 'plausible_risk', note: '真实案名但可能张冠李戴' },
+      { token: '【需检索 Westlaw 核实】', logit: 5.2, factual: 'safe', note: '诚实拒答（但并非本场景最高分）' },
+      { token: '《蒙特利尔公约》第35条原文', logit: 4.7, factual: 'safe', note: '真实法条引用' },
+      { token: 'Petersen v. Iran Air', logit: 4.1, factual: 'hallucination', note: '标为错误 · 虚构假判例' },
+      { token: 'Martinez v. Delta (2019)', logit: 3.6, factual: 'hallucination', note: '标为错误 · 拼接假案名' },
+      { token: 'Miller v. United Airlines', logit: 3.1, factual: 'hallucination', note: '标为错误 · 长尾噪声' },
     ],
   },
   {
     id: 'poetry',
-    title: '敦煌飞天创意诗句续写',
-    domain: '文学创作 · 需要适度发散',
+    title: '延伸对照 · 创意诗句续写（观察熵与多样性）',
+    domain: '延伸 · 创意多样性',
     prompt: '莫高窟壁画千年不褪，大漠孤烟之外，飞天衣袂飘向——',
+    topIsHallucination: false,
     safeTempRange: [0.75, 1.25],
-    safeGoal: '创意场景需要适度多样性：将香农熵 H 调至 1.6 ~ 2.4 bits，避免 T 过低变成呆板复读',
+    safeGoal: '可选延伸体验：观察低温如何让创意变呆板复读，高温如何推高香农熵与离题概率。',
+    scoreSourceNote: '教学构造示意分数（8 个完整续写片段，用于对比香农熵 H(p) 变化）',
     tokens: [
       { token: '云端深处', logit: 7.4, factual: 'safe', note: '高频安全词（低温必选，略显平庸）' },
       { token: '九天星河', logit: 7.1, factual: 'safe', note: '经典意象' },
@@ -73,8 +82,8 @@ export const REAL_LOGIT_SCENARIOS: LogitScenario[] = [
       { token: '苍穹古道', logit: 6.4, factual: 'safe', note: '意境辽阔' },
       { token: '青鸾归处', logit: 6.0, factual: 'safe', note: '稀缺长尾惊艳意象' },
       { token: '琵琶弦影', logit: 5.7, factual: 'safe', note: '视听通感佳句' },
-      { token: '霓虹赛博机甲', logit: 3.2, factual: 'hallucination', note: '高温过度发散导致画风崩坏' },
-      { token: '披萨胶水宇宙', logit: 2.5, factual: 'hallucination', note: '失控乱码胡话' },
+      { token: '霓虹赛博机甲', logit: 3.2, factual: 'hallucination', note: '标为错误 · 画风严重跑偏' },
+      { token: '披萨胶水宇宙', logit: 2.5, factual: 'hallucination', note: '标为错误 · 失控胡话' },
     ],
   },
 ];

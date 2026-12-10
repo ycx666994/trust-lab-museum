@@ -59,9 +59,10 @@ export const GuideTourOverlay: React.FC<GuideTourOverlayProps> = ({
     : stop.introLine;
 
   // Auto-narrate whenever arriving at Atrium briefing, a new stop, or beat
+  // Intentionally NOT dependent on `minimized`: collapsing subtitles never interrupts ongoing speech!
   useEffect(() => {
     stopGuideSpeech();
-    if (!autoVoice || minimized) {
+    if (!autoVoice) {
       setSpeaking(false);
       return;
     }
@@ -70,7 +71,7 @@ export const GuideTourOverlay: React.FC<GuideTourOverlayProps> = ({
     return () => {
       stopGuideSpeech();
     };
-  }, [guideId, stopIndex, stageBeat, autoVoice, minimized]);
+  }, [guideId, stopIndex, stageBeat, autoVoice]);
 
   const handleReplay = () => {
     if (speaking) {
@@ -131,9 +132,28 @@ export const GuideTourOverlay: React.FC<GuideTourOverlayProps> = ({
             }}
           />
           <span>
-            {profile.name}带路中 · 第 {safeIdx + 1}/{route.stops.length} 站
+            {profile.name}{speaking ? ' 讲解中…' : isAtriumBriefing ? ' · 大厅导览' : `带路中 · 第 ${safeIdx + 1}/${route.stops.length} 站`}
           </span>
           <ChevronUp size={15} color="#f2d57e" />
+        </button>
+        <button
+          type="button"
+          onClick={handleReplay}
+          title={speaking ? '停止讲解' : '重听当前讲解'}
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: '50%',
+            background: speaking ? profile.color : 'rgba(18, 13, 10, 0.9)',
+            border: `1.5px solid ${speaking ? '#f2d57e' : 'rgba(242,213,126,0.45)'}`,
+            color: '#fff8ee',
+            display: 'grid',
+            placeItems: 'center',
+            cursor: 'pointer',
+            boxShadow: '0 10px 28px rgba(0,0,0,0.4)',
+          }}
+        >
+          {speaking ? <VolumeX size={15} /> : <Volume2 size={15} />}
         </button>
       </div>
     );
