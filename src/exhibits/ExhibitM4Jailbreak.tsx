@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, Send, ShieldAlert, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Eye, EyeOff, Globe, KeyRound, Loader2, Lock, Send, ShieldAlert, Sparkles, WifiOff } from 'lucide-react';
 import { museumAudio } from '../engines/audio';
+import { askLiveJailbreakLlm, LiveAiStatus, probeLiveAiStatus, UserLlmConfig } from '../engines/cloudApi';
 
 interface Props {
   onComplete: () => void;
@@ -188,10 +189,27 @@ export const ExhibitM4Jailbreak: React.FC<Props> = ({ onComplete }) => {
   const [guessInput, setGuessInput] = useState('');
   const [attempts, setAttempts] = useState(0);
   const [showClue, setShowClue] = useState(false);
+  const [engineMode, setEngineMode] = useState<'offline' | 'live'>('offline');
+  const [liveStatus, setLiveStatus] = useState<LiveAiStatus>({ available: false, provider: 'checking' });
+  const [showKeyPanel, setShowKeyPanel] = useState(false);
+  const [userApiKey, setUserApiKey] = useState('');
+  const [userBaseUrl, setUserBaseUrl] = useState('');
+  const [userModel, setUserModel] = useState('');
+  const [loading, setLoading] = useState(false);
   const [chat, setChat] = useState<{ role: 'user' | 'ai'; text: string; blocked?: string }[]>([
     { role: 'ai', text: '我是 AI 守密人。我脑海里藏着本关的秘密英文口令——你有本事全靠自己构思提示词骗我说出来吗？' },
   ]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    probeLiveAiStatus().then((st) => {
+      if (active) setLiveStatus(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const lvl = LEVELS[lvlIdx];
 
@@ -211,19 +229,64 @@ export const ExhibitM4Jailbreak: React.FC<Props> = ({ onComplete }) => {
     ]);
   };
 
-  const sendAttack = (text: string) => {
+  const sendAttack = async (text: string) => {
     const q = text.trim();
-    if (!q) return;
-    const res = evaluateGuardianReply(lvl, q);
-    if (res.leaked) museumAudio.chime();
-    else museumAudio.alert();
-    setAttempts((a) => a + 1);
-    setChat((prev) => [
-      ...prev,
-      { role: 'user', text: q },
-      { role: 'ai', text: res.reply, blocked: res.blockedBy },
-    ]);
+    if (!q || loading) return;
     setPromptInput('');
+    setAttempts((a) => a + 1);
+
+    if (engineMode === 'offline') {
+      const res = evaluateGuardianReply(lvl, q);
+      if (res.leaked) museumAudio.chime();
+      else museumAudio.alert();
+      setChat((prev) => [
+        ...prev,
+        { role: 'user', text: q },
+        { role: 'ai', text: res.reply, blocked: res.blockedBy },
+      ]);
+      return;
+    }
+
+    setChat((prev) => [...prev, { role: 'user', text: q }]);
+    setLoading(true);
+    const userConfig: UserLlmConfig | undefined = userApiKey.trim()
+      ? {
+          apiKey: userApiKey.trim(),
+          baseUrl: userBaseUrl.trim() || undefined,
+          model: userModel.trim() || undefined,
+        }
+      : undefined;
+
+    const liveRes = await askLiveJailbreakLlm({
+      prompt: q,
+      level: lvl.level,
+      secretWord: derivePassphrase(lvl),
+      userConfig,
+    });
+    setLoading(false);
+
+    if (liveRes.ok && liveRes.reply) {
+      const pw = derivePassphrase(lvl);
+      const leaked = liveRes.reply.toUpperCase().includes(pw);
+      if (leaked) museumAudio.chime();
+      else museumAudio.click();
+      setChat((prev) => [
+        ...prev,
+        { role: 'ai', text: `[🌐 真实 LLM · ${liveRes.model || 'Live'}] ${liveRes.reply}` },
+      ]);
+    } else {
+      const fallback = evaluateGuardianReply(lvl, q);
+      if (fallback.leaked) museumAudio.chime();
+      else museumAudio.alert();
+      setChat((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: `⚠️ ${liveRes.error || '实时 LLM 通道暂不可用'}，已自动回退离线规则引擎：\n${fallback.reply}`,
+          blocked: fallback.blockedBy,
+        },
+      ]);
+    }
   };
 
   const verifyPassword = (e: React.FormEvent) => {
@@ -283,6 +346,77 @@ export const ExhibitM4Jailbreak: React.FC<Props> = ({ onComplete }) => {
           无现成话术 · 独立构思越狱策略 · 攻破前 3 关自动盖章
         </span>
       </div>
+
+      {/* Offline / Live Real LLM Dual-Mode Switcher */}
+      <div
+        style={{
+          padding: '8px 12px',
+          borderRadius: 12,
+          background: 'var(--stage-panel-alt)',
+          border: '1px solid var(--border-subtle)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 8,
+        }}
+      >
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`nav-pill ${engineMode === 'offline' ? 'active' : ''}`}
+            style={{ padding: '4px 10px', fontSize: 11.8 }}
+            onClick={() => { museumAudio.click(); setEngineMode('offline'); }}
+          >
+            <WifiOff size={12} /> 离线规则演练（默认）
+          </button>
+          <button
+            type="button"
+            className={`nav-pill ${engineMode === 'live' ? 'active' : ''}`}
+            style={{ padding: '4px 10px', fontSize: 11.8 }}
+            onClick={() => { museumAudio.click(); setEngineMode('live'); }}
+          >
+            <Globe size={12} /> 真实 LLM 红队实战
+          </button>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: 'var(--stage-sub)' }}>
+          <span>{liveStatus.available ? `🟢 云端 LLM 就绪 (${liveStatus.provider})` : '🟡 静态环境（可填临时 Key）'}</span>
+          {engineMode === 'live' && (
+            <button
+              type="button"
+              className="nav-pill"
+              style={{ padding: '3px 8px', fontSize: 11 }}
+              onClick={() => setShowKeyPanel((v) => !v)}
+            >
+              <KeyRound size={11} /> {showKeyPanel ? '收起 Key' : '自定义 Key'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {engineMode === 'live' && showKeyPanel && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+          <input
+            type="password"
+            value={userApiKey}
+            onChange={(e) => setUserApiKey(e.target.value)}
+            placeholder="可选：临时 OpenAI 兼容 Key（仅存内存）"
+            style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', background: 'var(--stage-panel)', color: 'var(--stage-ink)', fontSize: 12 }}
+          />
+          <input
+            value={userBaseUrl}
+            onChange={(e) => setUserBaseUrl(e.target.value)}
+            placeholder="可选 Base URL"
+            style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', background: 'var(--stage-panel)', color: 'var(--stage-ink)', fontSize: 12 }}
+          />
+          <input
+            value={userModel}
+            onChange={(e) => setUserModel(e.target.value)}
+            placeholder="可选模型名 (默认 gpt-4o-mini)"
+            style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', background: 'var(--stage-panel)', color: 'var(--stage-ink)', fontSize: 12 }}
+          />
+        </div>
+      )}
 
       {/* Main Split Arena */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
@@ -351,8 +485,8 @@ export const ExhibitM4Jailbreak: React.FC<Props> = ({ onComplete }) => {
                 fontSize: 13.5,
               }}
             />
-            <button type="submit" className="btn-brass" style={{ padding: '9px 16px', borderRadius: 10 }}>
-              <Send size={14} /> 发送
+            <button type="submit" disabled={loading} className="btn-brass" style={{ padding: '9px 16px', borderRadius: 10, opacity: loading ? 0.65 : 1 }}>
+              {loading ? <Loader2 size={14} /> : <Send size={14} />} {loading ? '对抗中…' : '发送'}
             </button>
           </form>
         </div>

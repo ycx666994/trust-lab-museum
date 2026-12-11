@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { ArrowRight, BookOpen, Bot, Send, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, BookOpen, Bot, Globe, KeyRound, Loader2, Send, Sparkles, WifiOff, X } from 'lucide-react';
 import { queryLocalRag, RagResponse } from '../engines/localRag';
+import { askLiveRagLlm, LiveAiStatus, probeLiveAiStatus, UserLlmConfig } from '../engines/cloudApi';
 import { ExhibitId } from '../data/museumData';
 import { museumAudio } from '../engines/audio';
 
@@ -25,25 +26,90 @@ export const RagAssistantModal: React.FC<RagAssistantModalProps> = ({
   onOpenLiterature,
 }) => {
   const [input, setInput] = useState('');
-  const [history, setHistory] = useState<{ q: string; res: RagResponse }[]>([
+  const [engineMode, setEngineMode] = useState<'offline' | 'live'>('offline');
+  const [liveStatus, setLiveStatus] = useState<LiveAiStatus>({ available: false, provider: 'checking' });
+  const [showKeyPanel, setShowKeyPanel] = useState(false);
+  const [userApiKey, setUserApiKey] = useState('');
+  const [userBaseUrl, setUserBaseUrl] = useState('');
+  const [userModel, setUserModel] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [history, setHistory] = useState<{ q: string; res: RagResponse; modeTag?: string }[]>([
     {
       q: '你好，这座博物馆能帮我搞懂什么？',
       res: {
         answer:
-          '你好！我是 **AI 失效博物馆 · 本地离线 RAG 智能馆长**。\n\n我已索引全馆 **12 座主题展馆、24 篇顶会典藏论文、18 条识词释义与 12 宗真实翻车档案**。遇到任何不懂的 AI 概念（如涌现、幻觉、AI 纠错、校准、Deepfake、算法歧视、失控 Agent 或模型坍塌），直接问我——我会为你检索馆藏资料并**标出精确引用出处**！',
+          '你好！我是 **AI 失效博物馆 · 双模 RAG 智能馆长**。\n\n默认运行 **离线 Okapi BM25 检索（零 API 断网可用）**，并支持一键切换 **🌐 真实大模型增强 RAG**（由 Netlify AI Gateway 或自定义兼容接口实时生成解答）。我已索引全馆 **12 座主题展馆、24 篇顶会典藏论文、18 条识词释义与 12 宗真实翻车档案**，回答均附精确馆藏出处！',
         citations: [],
         suggestedQuestions: STARTER_QS.slice(0, 4),
       },
+      modeTag: '⚡ 离线 BM25',
     },
   ]);
 
-  const ask = (qText: string) => {
+  useEffect(() => {
+    let active = true;
+    probeLiveAiStatus().then((st) => {
+      if (active) setLiveStatus(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const ask = async (qText: string) => {
     const q = qText.trim();
-    if (!q) return;
+    if (!q || loading) return;
     museumAudio.chime();
-    const res = queryLocalRag(q);
-    setHistory((prev) => [...prev, { q, res }]);
     setInput('');
+    const localRes = queryLocalRag(q);
+
+    if (engineMode === 'offline') {
+      setHistory((prev) => [...prev, { q, res: localRes, modeTag: '⚡ 离线 Okapi BM25' }]);
+      return;
+    }
+
+    setLoading(true);
+    const contextSnippets = [
+      localRes.answer,
+      ...localRes.citations.map((c) => `[${c.code}] ${c.title}: ${c.snippet}`),
+    ];
+    const userConfig: UserLlmConfig | undefined = userApiKey.trim()
+      ? {
+          apiKey: userApiKey.trim(),
+          baseUrl: userBaseUrl.trim() || undefined,
+          model: userModel.trim() || undefined,
+        }
+      : undefined;
+
+    const liveRes = await askLiveRagLlm({ question: q, contextSnippets, userConfig });
+    setLoading(false);
+
+    if (liveRes.ok && liveRes.answer) {
+      setHistory((prev) => [
+        ...prev,
+        {
+          q,
+          res: {
+            answer: liveRes.answer!,
+            citations: localRes.citations,
+            suggestedQuestions: localRes.suggestedQuestions,
+          },
+          modeTag: `🌐 真实 LLM (${liveRes.model || 'Live'}) + BM25 溯源`,
+        },
+      ]);
+    } else {
+      setHistory((prev) => [
+        ...prev,
+        {
+          q,
+          res: {
+            ...localRes,
+            answer: `> ⚠️ ${liveRes.error || '实时大模型通道暂不可用'}，已自动平滑降级为离线 Okapi BM25 馆藏检索：\n\n${localRes.answer}`,
+          },
+          modeTag: '🟡 自动降级 · 离线 BM25',
+        },
+      ]);
+    }
   };
 
   return (
@@ -88,10 +154,10 @@ export const RagAssistantModal: React.FC<RagAssistantModalProps> = ({
             <Bot size={20} color="#fde4b0" />
             <div>
               <div className="font-serif" style={{ fontSize: 16.5, fontWeight: 900 }}>
-                AI 博物馆智能问答助手（本地离线 RAG）
+                AI 博物馆智能问答助手（离线 BM25 / 真实 LLM 双模）
               </div>
-              <div style={{ fontSize: 11.5, color: 'rgba(255,240,215,0.75)' }}>
-                实时检索 12 展馆 × 24 篇顶会文献 × 18 词条 · 零 API 断网可用 · 回答带精确溯源
+              <div style={{ fontSize: 11.5, color: 'rgba(255,240,215,0.78)' }}>
+                检索 12 展馆 × 24 篇文献 × 18 词条 · 回答均带馆藏溯源 · 断网自动降级
               </div>
             </div>
           </div>
@@ -103,6 +169,98 @@ export const RagAssistantModal: React.FC<RagAssistantModalProps> = ({
           </button>
         </div>
 
+        {/* Dual-Mode Engine Selector Strip */}
+        <div
+          style={{
+            padding: '8px 18px',
+            background: 'var(--bg-gallery)',
+            borderBottom: '1px solid var(--border-subtle)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => { museumAudio.click(); setEngineMode('offline'); }}
+              className={`nav-pill ${engineMode === 'offline' ? 'active' : ''}`}
+              style={{ padding: '4px 10px', fontSize: 11.5 }}
+            >
+              <WifiOff size={12} /> 离线 Okapi BM25（默认秒回）
+            </button>
+            <button
+              type="button"
+              onClick={() => { museumAudio.click(); setEngineMode('live'); }}
+              className={`nav-pill ${engineMode === 'live' ? 'active' : ''}`}
+              style={{ padding: '4px 10px', fontSize: 11.5 }}
+            >
+              <Globe size={12} /> 真实大模型增强 RAG
+            </button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 11.5, color: liveStatus.available ? '#15803d' : 'var(--text-muted)' }}>
+              {liveStatus.available ? `🟢 云端通道就绪 (${liveStatus.provider})` : '🟡 静态环境（可填临时 Key）'}
+            </span>
+            {engineMode === 'live' && (
+              <button
+                type="button"
+                onClick={() => setShowKeyPanel((v) => !v)}
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-primary)',
+                  fontSize: 11,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <KeyRound size={11} /> {showKeyPanel ? '收起配置' : '临时 API Key'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {engineMode === 'live' && showKeyPanel && (
+          <div
+            style={{
+              padding: '10px 18px',
+              background: 'rgba(15, 23, 42, 0.04)',
+              borderBottom: '1px solid var(--border-subtle)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gap: 8,
+            }}
+          >
+            <input
+              type="password"
+              value={userApiKey}
+              onChange={(e) => setUserApiKey(e.target.value)}
+              placeholder="可选：临时 OpenAI 兼容 Key（仅存内存）"
+              style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', fontSize: 12, background: 'var(--bg-card)', color: 'var(--text-primary)' }}
+            />
+            <input
+              value={userBaseUrl}
+              onChange={(e) => setUserBaseUrl(e.target.value)}
+              placeholder="可选 Base URL (如 DeepSeek/OpenRouter)"
+              style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', fontSize: 12, background: 'var(--bg-card)', color: 'var(--text-primary)' }}
+            />
+            <input
+              value={userModel}
+              onChange={(e) => setUserModel(e.target.value)}
+              placeholder="可选模型名 (默认 gpt-4o-mini)"
+              style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', fontSize: 12, background: 'var(--bg-card)', color: 'var(--text-primary)' }}
+            />
+          </div>
+        )}
+
         {/* Conversation Thread */}
         <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {history.map((turn, i) => (
@@ -112,6 +270,11 @@ export const RagAssistantModal: React.FC<RagAssistantModalProps> = ({
               </div>
 
               <div style={{ alignSelf: 'flex-start', maxWidth: '94%', padding: 16, borderRadius: '4px 14px 14px 14px', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', fontSize: 14, lineHeight: 1.75 }}>
+                {turn.modeTag && (
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#7d352b', marginBottom: 6 }}>
+                    {turn.modeTag}
+                  </div>
+                )}
                 <div style={{ whiteSpace: 'pre-line' }}>{turn.res.answer}</div>
 
                 {turn.res.citations.length > 0 && (
@@ -208,8 +371,8 @@ export const RagAssistantModal: React.FC<RagAssistantModalProps> = ({
                 outline: 'none',
               }}
             />
-            <button type="submit" className="btn-brass" style={{ padding: '10px 18px', borderRadius: 10 }}>
-              <Send size={15} /> 提问
+            <button type="submit" disabled={loading} className="btn-brass" style={{ padding: '10px 18px', borderRadius: 10, opacity: loading ? 0.65 : 1 }}>
+              {loading ? <Loader2 size={15} /> : <Send size={15} />} {loading ? '生成中…' : '提问'}
             </button>
             <button
               type="button"

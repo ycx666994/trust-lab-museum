@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Download, Heart, Plus, Sparkles } from 'lucide-react';
 import { INITIAL_SPECIMENS, UserSpecimen } from '../data/museum3Data';
+import { fetchCloudSubmissions, likeCloudSubmission, postCloudSubmission } from '../engines/cloudApi';
 import { museumAudio } from '../engines/audio';
 
 interface SubmitWallViewProps {
@@ -28,6 +29,35 @@ export const SubmitWallView: React.FC<SubmitWallViewProps> = ({ onBack }) => {
   const [title, setTitle] = useState('');
   const [story, setStory] = useState('');
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
+  const [cloudOnline, setCloudOnline] = useState(false);
+
+  // Pull shared global submissions from Netlify Blobs on mount (graceful fallback offline)
+  useEffect(() => {
+    let alive = true;
+    fetchCloudSubmissions().then((res) => {
+      if (!alive || !res.online) return;
+      setCloudOnline(true);
+      if (res.items.length > 0) {
+        const mapped: UserSpecimen[] = res.items.map((it, idx) => ({
+          id: it.id,
+          code: `CLOUD #${String(res.items.length - idx).padStart(3, '0')}`,
+          author: it.author,
+          tag: it.category,
+          title: it.prompt,
+          story: it.aiFail,
+          likes: it.likes || 1,
+          createdAt: it.date,
+        }));
+        setSpecimens((prev) => {
+          const seen = new Set(mapped.map((m) => m.id));
+          return [...mapped, ...prev.filter((p) => !seen.has(p.id))];
+        });
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const saveList = (next: UserSpecimen[]) => {
     setSpecimens(next);
@@ -54,6 +84,15 @@ export const SubmitWallView: React.FC<SubmitWallViewProps> = ({ onBack }) => {
       createdAt: new Date().toISOString().slice(0, 10),
     };
     saveList([newItem, ...specimens]);
+    postCloudSubmission({
+      author: newItem.author,
+      category: newItem.tag,
+      aiModel: '用户实测 AI',
+      prompt: newItem.title,
+      aiFail: newItem.story,
+    }).then((res) => {
+      if (res.synced) setCloudOnline(true);
+    });
     setAuthor('');
     setTitle('');
     setStory('');
@@ -65,6 +104,7 @@ export const SubmitWallView: React.FC<SubmitWallViewProps> = ({ onBack }) => {
     if (likedIds.has(id)) return;
     setLikedIds((prev) => new Set(prev).add(id));
     saveList(specimens.map((s) => (s.id === id ? { ...s, likes: s.likes + 1 } : s)));
+    likeCloudSubmission(id).catch(() => {});
   };
 
   const exportSpecimenPoster = (item: UserSpecimen) => {
@@ -147,15 +187,30 @@ export const SubmitWallView: React.FC<SubmitWallViewProps> = ({ onBack }) => {
           <ArrowLeft size={15} /> 返回博物馆大厅
         </button>
 
-        <button
-          className="btn-brass"
-          onClick={() => {
-            museumAudio.click();
-            setShowForm((v) => !v);
-          }}
-        >
-          <Plus size={16} /> {showForm ? '收起投稿表' : '捐赠我的 AI 翻车标本'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span
+            className="font-mono"
+            style={{
+              fontSize: 11,
+              padding: '4px 10px',
+              borderRadius: 999,
+              background: cloudOnline ? 'rgba(5,150,105,0.14)' : 'rgba(180,83,9,0.12)',
+              color: cloudOnline ? '#047857' : '#92400e',
+              fontWeight: 700,
+            }}
+          >
+            {cloudOnline ? '🟢 全网云端同步中' : '🟡 本地投稿模式'}
+          </span>
+          <button
+            className="btn-brass"
+            onClick={() => {
+              museumAudio.click();
+              setShowForm((v) => !v);
+            }}
+          >
+            <Plus size={16} /> {showForm ? '收起投稿表' : '捐赠我的 AI 翻车标本'}
+          </button>
+        </div>
       </div>
 
       <div className="vitrine-panel" style={{ padding: '26px 28px', marginBottom: 24 }}>

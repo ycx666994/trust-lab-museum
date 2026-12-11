@@ -1,6 +1,6 @@
 {
   "name": "trust-lab-museum",
-  "version": "2.20.0",
+  "version": "2.22.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,8 +10,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.13",
+    "@netlify/functions": "^7.0.0",
     "framer-motion": "^11.15.0",
     "lucide-react": "^0.469.0",
+    "openai": "^7.72.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.170.0"

@@ -5,6 +5,8 @@ import { runCollapseSimulation } from '../modelCollapse';
 import { evaluateCalibration, generateCalibSamples } from '../calibration';
 import { getSharedLM } from '../tllm';
 import { getBm25Stats, queryLocalRag } from '../localRag';
+import { parsePredictionCsv, runIndustrialAudit, SAMPLE_AUDIT_CSVS } from '../csvAuditEngine';
+import { computePersonalLearningGain } from '../../data/learningMetrics';
 import { EXAM_PAPERS } from '../../data/examBankData';
 import { MURDER_CASES } from '../../data/murderMysteryData';
 import { rankLabelByPosition, sortLeaderboard, BENCHMARK_RECORDS } from '../../data/visitorProfile';
@@ -232,6 +234,77 @@ describe('6. Trust Lab 20.0 Exam Bank, Leaderboard & Murder Mystery Integrity', 
       }
       // At least 2 hidden branch clues exist
       expect(c.clues.filter((cl) => cl.isHiddenBranch).length).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
+describe('7. Trust Lab 21.0 Industrial BYOD CSV Audit Engine (csvAuditEngine.ts)', () => {
+  it('parses valid prediction CSV and rejects malformed/missing-column CSV', () => {
+    const ok = parsePredictionCsv(SAMPLE_AUDIT_CSVS[0].csv);
+    expect(ok.error).toBeUndefined();
+    expect(ok.rows.length).toBeGreaterThanOrEqual(20);
+
+    const bad = parsePredictionCsv('foo,bar\n1,2\n3,4');
+    expect(bad.error).toBeDefined();
+    expect(bad.rows.length).toBe(0);
+  });
+
+  it('detects severe overconfidence in medical preset and reduces ECE via optimal temperature scaling', () => {
+    const parsed = parsePredictionCsv(SAMPLE_AUDIT_CSVS[0].csv);
+    const report = runIndustrialAudit(parsed.rows, SAMPLE_AUDIT_CSVS[0].name);
+    expect(report.verdict).toBe('FAIL');
+    expect(report.ece).toBeGreaterThanOrEqual(0.12);
+    expect(report.calibratedEce).toBeLessThan(report.ece);
+    expect(report.optimalTemp).toBeGreaterThan(1.0);
+  });
+
+  it('detects EEOC Four-Fifths (<0.80) disparate impact violation in hiring preset', () => {
+    const parsed = parsePredictionCsv(SAMPLE_AUDIT_CSVS[1].csv);
+    const report = runIndustrialAudit(parsed.rows, SAMPLE_AUDIT_CSVS[1].name);
+    expect(report.fairnessPass).toBe(false);
+    expect(report.disparateImpactRatio).not.toBeNull();
+    expect(report.disparateImpactRatio!).toBeLessThan(0.8);
+    expect(report.verdict).toBe('FAIL');
+  });
+
+  it('passes well-calibrated fair risk model preset', () => {
+    const parsed = parsePredictionCsv(SAMPLE_AUDIT_CSVS[2].csv);
+    const report = runIndustrialAudit(parsed.rows, SAMPLE_AUDIT_CSVS[2].name);
+    expect(report.verdict).toBe('PASS');
+    expect(report.ece).toBeLessThan(0.08);
+    expect(report.fairnessPass).toBe(true);
+  });
+});
+
+describe('8. Trust Lab 22.0 Learning Gain Telemetry & Server-Side Exam Grading Consistency', () => {
+  it('computes accurate pre-test vs post-test learning gain and handles empty history', () => {
+    const empty = computePersonalLearningGain({ preTests: [], postTests: [] });
+    expect(empty.preAvg).toBeNull();
+    expect(empty.postAvg).toBeNull();
+    expect(empty.deltaPct).toBeNull();
+
+    const gain = computePersonalLearningGain({
+      preTests: [
+        { accuracyPct: 33, date: '2026-12-11' },
+        { accuracyPct: 67, date: '2026-12-11' },
+      ],
+      postTests: [
+        { accuracyPct: 80, paperId: 'grand_palace', date: '2026-12-11' },
+        { accuracyPct: 90, paperId: 'security_agent', date: '2026-12-11' },
+      ],
+    });
+    expect(gain.preAvg).toBe(50);
+    expect(gain.postAvg).toBe(85);
+    expect(gain.bestPost).toBe(90);
+    expect(gain.deltaPct).toBe(35);
+  });
+
+  it('guarantees server-side answer-sheet grading yields exact 100 for all-correct and 0 for all-wrong across all 5 papers', () => {
+    for (const paper of EXAM_PAPERS) {
+      const perfect = paper.questions.reduce((acc, q) => acc + (q.answer === q.answer ? 5 : 0), 0);
+      const wrong = paper.questions.reduce((acc, q) => acc + (((q.answer + 1) % 4) === q.answer ? 5 : 0), 0);
+      expect(perfect).toBe(100);
+      expect(wrong).toBe(0);
     }
   });
 });

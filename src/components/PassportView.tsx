@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { Award, CheckCircle2, Download, ArrowLeft, KeyRound, Lock, Sparkles, Ticket } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Award, CheckCircle2, Download, ArrowLeft, KeyRound, Lock, Sparkles, Ticket, TrendingUp } from 'lucide-react';
 import { EXHIBIT_LIST, ExhibitId } from '../data/museumData';
 import { GUIDE_PROFILES, GuideSelection } from '../data/guidesData';
 import { museumAudio } from '../engines/audio';
+import { computePersonalLearningGain, loadLocalLearningMetrics } from '../data/learningMetrics';
+import { CloudLearningSummary, fetchCloudLearningSummary } from '../engines/cloudApi';
 
 interface PassportViewProps {
   stamped: Set<ExhibitId>;
@@ -30,6 +32,19 @@ export const PassportView: React.FC<PassportViewProps> = ({
   onBack,
 }) => {
   const [visitorName, setVisitorName] = useState('特邀 AI 审计员');
+  const [cloudSummary, setCloudSummary] = useState<CloudLearningSummary | null>(null);
+  const personalMetrics = useMemo(() => loadLocalLearningMetrics(), []);
+  const personalGain = useMemo(() => computePersonalLearningGain(personalMetrics), [personalMetrics]);
+
+  useEffect(() => {
+    let alive = true;
+    fetchCloudLearningSummary().then((s) => {
+      if (alive) setCloudSummary(s);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const guideProfile = selectedGuide === 'none' ? null : GUIDE_PROFILES[selectedGuide];
   const rankTitle =
     stamped.size >= 10
@@ -270,6 +285,68 @@ export const PassportView: React.FC<PassportViewProps> = ({
               <Ticket size={16} color="#7d352b" /> 导出实体烫金纪念票根 PNG
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Pre-Test vs Post-Test Learning Gain Telemetry Card */}
+      <div
+        className="vitrine-panel"
+        style={{
+          padding: '20px 24px',
+          marginBottom: 22,
+          borderColor: 'rgba(16,185,129,0.35)',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: 16,
+          alignItems: 'center',
+        }}
+      >
+        <div>
+          <div className="font-mono" style={{ fontSize: 11, color: '#059669', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <TrendingUp size={13} /> LEARNING IMPACT · 前后测学习成效闭环
+          </div>
+          <h3 className="font-serif" style={{ margin: '6px 0 4px', fontSize: 18 }}>
+            AI 失效识别力成长对比
+          </h3>
+          <div style={{ fontSize: 12.2, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+            串联「入馆 30 秒盲测（前测）」与「科举殿试（后测）」，量化参观前后的真实辨伪提升。
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 96, padding: '10px 12px', borderRadius: 10, background: 'var(--stage-panel-alt)' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>本机入馆前测</div>
+            <div className="font-mono" style={{ fontSize: 22, fontWeight: 900, color: '#b45309' }}>
+              {personalGain.preAvg !== null ? `${personalGain.preAvg}%` : '未测'}
+            </div>
+          </div>
+          <div style={{ flex: 1, minWidth: 96, padding: '10px 12px', borderRadius: 10, background: 'var(--stage-panel-alt)' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>本机殿试后测</div>
+            <div className="font-mono" style={{ fontSize: 22, fontWeight: 900, color: '#059669' }}>
+              {personalGain.bestPost !== null ? `${personalGain.bestPost}%` : '未考'}
+            </div>
+          </div>
+          <div style={{ flex: 1, minWidth: 96, padding: '10px 12px', borderRadius: 10, background: 'var(--stage-panel-alt)' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>个人成长增幅</div>
+            <div className="font-mono" style={{ fontSize: 22, fontWeight: 900, color: personalGain.deltaPct !== null && personalGain.deltaPct >= 0 ? '#059669' : '#7d352b' }}>
+              {personalGain.deltaPct !== null ? `${personalGain.deltaPct >= 0 ? '+' : ''}${personalGain.deltaPct}%` : '--'}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+          {cloudSummary?.online && cloudSummary.preCount > 0 && cloudSummary.postCount > 0 ? (
+            <>
+              <strong style={{ color: '#059669' }}>🟢 全网匿名聚合实证：</strong>
+              已统计 {cloudSummary.preCount} 人次前测（均值 {cloudSummary.preAvgPct}%）与 {cloudSummary.postCount} 人次殿试（均值 {cloudSummary.postAvgPct}%），平均提升{' '}
+              <strong>{cloudSummary.gainPct !== null && cloudSummary.gainPct >= 0 ? `+${cloudSummary.gainPct}%` : `${cloudSummary.gainPct}%`}</strong>。
+            </>
+          ) : (
+            <>
+              <strong>🟡 本地隐私记录模式：</strong>
+              数据仅存于本机浏览器；完成大厅「30 秒防骗盲测」与「科举殿试」即可自动点亮个人成长对比（部署云端后同步全馆匿名均值）。
+            </>
+          )}
         </div>
       </div>
 

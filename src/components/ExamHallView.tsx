@@ -20,13 +20,17 @@ import { EXAM_PAPER_MAP, EXAM_PAPERS, ExamPaper } from '../data/examBankData';
 import type { ExhibitId } from '../data/museumData';
 import {
   ExamPaperId,
+  ExamRecord,
   VisitorAccount,
   computeVisitorPerks,
   getLeaderboard,
   loadUserExamRecords,
   rankLabelByPosition,
   saveExamRecord,
+  sortLeaderboard,
 } from '../data/visitorProfile';
+import { fetchCloudLeaderboard, reportLearningMetric, submitCloudExamScore } from '../engines/cloudApi';
+import { recordLocalPostTest } from '../data/learningMetrics';
 import { museumAudio } from '../engines/audio';
 
 interface ExamHallViewProps {
@@ -145,13 +149,31 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [boardFilter, setBoardFilter] = useState<ExamPaperId | 'all'>('all');
   const [refreshTick, setRefreshTick] = useState(0);
+  const [cloudOnline, setCloudOnline] = useState(false);
+  const [cloudRecords, setCloudRecords] = useState<ExamRecord[]>([]);
+  const [cloudTotal, setCloudTotal] = useState(0);
   const [lastResult, setLastResult] = useState<{
     score: number;
     correctCount: number;
     durationSec: number;
     rankLabel: string;
     rankPos: number;
+    syncedCloud?: boolean;
   } | null>(null);
+
+  // Pull live global leaderboard from Netlify Functions + Blobs (falls back gracefully offline)
+  useEffect(() => {
+    let alive = true;
+    fetchCloudLeaderboard(boardFilter).then((res) => {
+      if (!alive) return;
+      setCloudOnline(res.online);
+      setCloudRecords(res.records);
+      setCloudTotal(res.totalSubmissions);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [boardFilter, refreshTick]);
 
   // Timer during active exam
   useEffect(() => {
@@ -162,10 +184,18 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
     return () => window.clearInterval(t);
   }, [phase]);
 
-  const leaderboard = useMemo(
-    () => getLeaderboard(boardFilter),
-    [boardFilter, refreshTick],
-  );
+  const leaderboard = useMemo(() => {
+    const localBoard = getLeaderboard(boardFilter);
+    if (!cloudOnline || cloudRecords.length === 0) return localBoard;
+    const merged = [...localBoard, ...cloudRecords];
+    const bestByNick = new Map<string, ExamRecord>();
+    for (const r of sortLeaderboard(merged)) {
+      if (!bestByNick.has(r.nickname)) {
+        bestByNick.set(r.nickname, r);
+      }
+    }
+    return sortLeaderboard(Array.from(bestByNick.values()));
+  }, [boardFilter, refreshTick, cloudOnline, cloudRecords]);
 
   const userBestByPaper = useMemo(() => {
     const map: Partial<Record<ExamPaperId, number>> = {};
@@ -206,6 +236,26 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
       paperId: activePaper.id,
       score,
       durationSec: duration,
+    });
+
+    // Record post-test learning metric locally & anonymously to cloud
+    recordLocalPostTest(score, activePaper.id);
+    reportLearningMetric('post', score);
+
+    // Sync to Netlify Cloud Leaderboard asynchronously with answer sheet for server-side verification
+    const answerArray = activePaper.questions.map((q) => (answers[q.id] ?? -1));
+    submitCloudExamScore({
+      nickname: visitor.nickname,
+      avatar: visitor.avatar,
+      paperId: activePaper.id,
+      score,
+      durationSec: duration,
+      answers: answerArray,
+    }).then((res) => {
+      if (res.synced) {
+        setLastResult((prev) => (prev ? { ...prev, syncedCloud: true } : prev));
+        setRefreshTick((t) => t + 1);
+      }
     });
 
     const board = getLeaderboard(activePaper.id);
@@ -396,8 +446,18 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                 <div className="font-serif" style={{ fontSize: 19, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 7, color: '#7d352b' }}>
                   <Crown size={18} color="#b45309" /> 殿试实时金榜
                 </div>
-                <span className="font-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  按分数↓ · 用时↑
+                <span
+                  className="font-mono"
+                  style={{
+                    fontSize: 10.8,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: cloudOnline ? 'rgba(5,150,105,0.14)' : 'rgba(180,83,9,0.12)',
+                    color: cloudOnline ? '#047857' : '#92400e',
+                    fontWeight: 700,
+                  }}
+                >
+                  {cloudOnline ? `🟢 全网联机榜 (${cloudTotal} 条记录)` : '🟡 本地离线榜'}
                 </span>
               </div>
 
@@ -475,7 +535,9 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               </div>
 
               <div style={{ marginTop: 10, fontSize: 11.2, color: 'var(--text-muted)', lineHeight: 1.55 }}>
-                注：榜单为纯离线本地实时排行，含 8 位馆内历届考官基准分（标有“基准”）及本机所有已注册昵称的真实考试记录。
+                {cloudOnline
+                  ? '🟢 已连接 Netlify 云端实时榜（全网所有考生交卷后自动跨设备同步，同时保留 8 位馆内历届考官基准分作为参照）。'
+                  : '🟡 当前为离线本地模式（已展示 8 位历届考官基准分及本机考生战绩；部署在 Netlify 联机环境时将自动升级为全网多人实时榜）。'}
               </div>
             </div>
           </div>

@@ -12,6 +12,7 @@ import {
   FlaskConical,
   Languages,
   Network,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { EXHIBITS, ExhibitId } from '../data/museumData';
@@ -31,6 +32,7 @@ interface IndoorMapAtriumViewProps {
   onOpenRogue: () => void;
   onOpenCloudGames: () => void;
   onOpenExam: () => void;
+  onOpenAuditLab: () => void;
   onOpenMachine: () => void;
   onOpenVault: () => void;
 }
@@ -72,6 +74,7 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
   onOpenRogue,
   onOpenCloudGames,
   onOpenExam,
+  onOpenAuditLab,
   onOpenMachine,
   onOpenVault,
 }) => {
@@ -178,6 +181,29 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
               }}
             >
               <Crown size={15} color="#fde68a" /> 科举殿试 · 考场与状元榜
+            </button>
+
+            <button
+              onClick={() => {
+                museumAudio.chime();
+                onOpenAuditLab();
+              }}
+              style={{
+                padding: '8px 15px',
+                borderRadius: 999,
+                background: 'linear-gradient(135deg, #0f172a, #1e293b)',
+                border: '1px solid rgba(56, 189, 248, 0.65)',
+                color: '#e0f2fe',
+                fontWeight: 800,
+                fontSize: 13,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                boxShadow: '0 6px 18px rgba(0,0,0,0.24)',
+              }}
+            >
+              <ShieldCheck size={14} color="#38bdf8" /> 工业模型体检台 (CSV)
             </button>
 
             <button
@@ -382,6 +408,9 @@ export const IndoorMapAtriumView: React.FC<IndoorMapAtriumViewProps> = ({
             </button>
             <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenMachine(); }}>
               <Cpu size={14} color="#0369a1" /> 00 号可开机裸机
+            </button>
+            <button className="nav-pill" onClick={() => { museumAudio.chime(); onOpenAuditLab(); }}>
+              <ShieldCheck size={14} color="#0284c7" /> 工业级模型体检台 (CSV)
             </button>
             <button className="nav-pill active" onClick={() => { museumAudio.chime(); onOpenVault(); }}>
               <FlaskConical size={14} /> 地下自主科研实验室

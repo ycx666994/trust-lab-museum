@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Activity,
   Award,
   BookOpen,
   Bot,
@@ -19,12 +20,14 @@ import {
   Palette,
   ScrollText,
   Search,
+  ShieldCheck,
   Swords,
   UserCheck,
   X,
 } from 'lucide-react';
 import { Lang, MUSEUM_I18N } from '../data/i18n';
 import { museumAudio } from '../engines/audio';
+import { BackendHealthStatus, fetchBackendHealth } from '../engines/cloudApi';
 
 export type DrawerRoute =
   | 'exterior'
@@ -45,7 +48,8 @@ export type DrawerRoute =
   | 'arena'
   | 'studio'
   | 'passport'
-  | 'vault';
+  | 'vault'
+  | 'audit-lab';
 
 interface MuseumDrawerProps {
   currentView: string;
@@ -82,6 +86,17 @@ export const MuseumDrawer: React.FC<MuseumDrawerProps> = ({
   onClose,
 }) => {
   const t = MUSEUM_I18N[lang];
+  const [health, setHealth] = useState<BackendHealthStatus>({ online: false, status: 'offline' });
+
+  useEffect(() => {
+    let alive = true;
+    fetchBackendHealth().then((h) => {
+      if (alive) setHealth(h);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const groups: DrawerWingGroup[] = [
     {
       wingTitle: t.wings[0],
@@ -198,6 +213,13 @@ export const MuseumDrawer: React.FC<MuseumDrawerProps> = ({
     {
       wingTitle: t.wings[3],
       items: [
+        {
+          label: '🔬 工业级模型体检台',
+          sub: '上传真实 CSV · ECE / EEOC 合规审计报告',
+          icon: <ShieldCheck size={17} />,
+          active: currentView === 'audit-lab',
+          action: () => onNavigate('audit-lab'),
+        },
         {
           label: '地下自主科研实验室',
           sub: '涌现实验室 + 认证地平线工作台',
@@ -368,6 +390,37 @@ export const MuseumDrawer: React.FC<MuseumDrawerProps> = ({
             </div>
           ))}
         </nav>
+
+        {/* System Observability & Backend Health Status Lamp */}
+        <div
+          style={{
+            marginTop: 22,
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: 'rgba(0, 0, 0, 0.22)',
+            border: '1px solid rgba(242, 213, 126, 0.26)',
+            fontSize: 11.5,
+            color: '#f4e6d2',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+              <Activity size={13} color={health.online ? '#4ade80' : '#fbbf24'} />
+              {health.online ? '🟢 云端全栈在线' : '🟡 纯离线零依赖模式'}
+            </span>
+            <span className="font-mono" style={{ opacity: 0.72, fontSize: 10.5 }}>
+              {health.online ? `v${health.version || '2.22.0'} · ${health.latencyMs ?? 0}ms` : 'v2.22.0'}
+            </span>
+          </div>
+          <div style={{ fontSize: 10.5, opacity: 0.75 }}>
+            {health.online
+              ? `Blobs: ${health.services?.blobs || 'ok'} · Audit API: online · AI: ${health.services?.aiGateway || 'standby'}`
+              : '所有 12 展馆、BM25、CSV 审计与 5 款云游戏均 100% 本地运行'}
+          </div>
+        </div>
       </motion.aside>
     </div>
   );

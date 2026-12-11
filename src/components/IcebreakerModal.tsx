@@ -4,6 +4,8 @@ import { Sparkles, ShieldAlert, CheckCircle2, ArrowRight, X } from 'lucide-react
 import { ICEBREAKER_ITEMS } from '../data/museum3Data';
 import { ExhibitId } from '../data/museumData';
 import { museumAudio } from '../engines/audio';
+import { recordLocalPreTest } from '../data/learningMetrics';
+import { reportLearningMetric } from '../engines/cloudApi';
 
 interface IcebreakerModalProps {
   onClose: () => void;
@@ -33,6 +35,9 @@ export const IcebreakerModal: React.FC<IcebreakerModalProps> = ({ onClose, onJum
   const next = () => {
     museumAudio.click();
     if (step + 1 >= ICEBREAKER_ITEMS.length) {
+      const pct = Math.round((score / ICEBREAKER_ITEMS.length) * 100);
+      recordLocalPreTest(pct);
+      reportLearningMetric('pre', pct);
       setFinished(true);
     } else {
       setStep((s) => s + 1);

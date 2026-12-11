@@ -61,6 +61,7 @@ const CloudGamesView = lazy(() => import('./components/CloudGamesView').then((m)
 const Maze3DGameView = lazy(() => import('./components/Maze3DGameView').then((m) => ({ default: m.Maze3DGameView })));
 const MurderMysteryView = lazy(() => import('./components/MurderMysteryView').then((m) => ({ default: m.MurderMysteryView })));
 const ExamHallView = lazy(() => import('./components/ExamHallView').then((m) => ({ default: m.ExamHallView })));
+const IndustrialAuditLabView = lazy(() => import('./components/IndustrialAuditLabView').then((m) => ({ default: m.IndustrialAuditLabView })));
 const CuratorStudioView = lazy(() => import('./components/CuratorStudioView').then((m) => ({ default: m.CuratorStudioView })));
 
 const ExhibitM1Mirage = lazy(() => import('./exhibits/ExhibitM1Mirage').then((m) => ({ default: m.ExhibitM1Mirage })));
@@ -88,7 +89,8 @@ type Route =
   | { view: 'cloudgames' }
   | { view: 'maze3d' }
   | { view: 'murder' }
-  | { view: 'exam' };
+  | { view: 'exam' }
+  | { view: 'audit-lab' };
 
 type SimpleView = Exclude<Route['view'], 'exhibit'>;
 
@@ -108,6 +110,7 @@ const ROUTE_LABELS: Record<SimpleView, string> = {
   maze3d: '指标塔 · 3D 迷宫',
   murder: '黑箱罗生门 · 剧本杀',
   exam: '科举殿试 · 考场与金榜',
+  'audit-lab': '工业级模型体检台 (CSV)',
   machine: '00 号可开机裸机',
   infamy: 'AI 翻车墓碑廊',
   courtroom: 'AI 审讯法庭',
@@ -127,7 +130,8 @@ function routeToHash(r: Route): string {
 }
 
 function hashToRoute(hash: string): Route {
-  const cleaned = hash.replace(/^#\/?/, '').trim().toLowerCase();
+  const withoutQuery = hash.split('?')[0] || '';
+  const cleaned = withoutQuery.replace(/^#\/?/, '').trim().toLowerCase();
   if (!cleaned) return { view: 'exterior' };
   const parts = cleaned.split('/');
   if (parts[0] === 'exhibit' && parts[1] && parts[1] in EXHIBITS) {
@@ -860,6 +864,7 @@ export const App: React.FC = () => {
               onOpenRogue={() => setRoute({ view: 'rogue' })}
               onOpenCloudGames={() => setRoute({ view: 'cloudgames' })}
               onOpenExam={() => setRoute({ view: 'exam' })}
+              onOpenAuditLab={() => setRoute({ view: 'audit-lab' })}
               onOpenMachine={() => setRoute({ view: 'machine' })}
               onOpenVault={() => setRoute({ view: 'vault' })}
             />
@@ -1012,6 +1017,8 @@ export const App: React.FC = () => {
           {route.view === 'wall' && <SubmitWallView onBack={() => setRoute({ view: 'atrium' })} />}
 
           {route.view === 'vault' && <ResearchVaultView onBack={() => setRoute({ view: 'atrium' })} />}
+
+          {route.view === 'audit-lab' && <IndustrialAuditLabView onBack={() => setRoute({ view: 'atrium' })} />}
 
           {route.view === 'studio' && (
             <CuratorStudioView
