@@ -1016,7 +1016,13 @@ export const App: React.FC = () => {
 
           {route.view === 'wall' && <SubmitWallView onBack={() => setRoute({ view: 'atrium' })} />}
 
-          {route.view === 'vault' && <ResearchVaultView onBack={() => setRoute({ view: 'atrium' })} />}
+          {route.view === 'vault' && (
+            <ResearchVaultView
+              onBack={() => setRoute({ view: 'atrium' })}
+              onJumpExhibit={(id) => setRoute({ view: 'exhibit', id })}
+              onOpenAuditLab={() => setRoute({ view: 'audit-lab' })}
+            />
+          )}
 
           {route.view === 'audit-lab' && <IndustrialAuditLabView onBack={() => setRoute({ view: 'atrium' })} />}
 

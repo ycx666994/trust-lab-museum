@@ -6,9 +6,6 @@
 <title>Emergence Lab · 涌现实验室</title>
 <meta name="description" content="把大模型能力涌现从争论变成可复现、可检索、可预警的判断：变点检测、Mirage 量纲重标定、竞争模型选择、bootstrap 不确定性。全部计算在你的浏览器里完成。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23070a13'/%3E%3Cpath d='M3 15.6h6l2.4-6 3.2 11.6 2.3-6.6h8' stroke='%235ee7ff' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
 <style>
 /* ═══════════════════════════════════════════════════════════════════
    0 · 设计令牌
@@ -3435,7 +3432,8 @@ body>.page{flex:1 1 auto!important;min-height:0!important;display:flex!important
 })();
 </script>
 <script>window.__TLD_CFG={"id": "m1", "face": "wu", "name": "阿衡", "role": "涌现实验室 · 主任", "accent": "#0e7f9c", "steps": [{"t": "欢迎进实验室", "b": "我是阿衡，这间实验室的负责人。这里只干一件事：判断「模型在某个规模突然会了」，到底是真<em>相变</em>，还是指标有界加极窄过渡带造成的<em>量纲假象</em>。所有计算都在你浏览器里当场跑，不联网。"}, {"sel": "#vshBar", "t": "先学会走", "pos": "top", "b": "底部是章节栏，一共八章，<em>← →</em> 也能翻。真正的实验都在「实验室」这一章，其余是问题、验证、画廊、定义、方法。"}, {"sel": "#labTabs", "t": "四道题，四个标签", "pos": "bottom", "b": "① 有没有跳变 ② 是不是假象 ③ 连续还是阶跃 ④ 能不能报准。四题全过，才敢说「它真的会了」。"}, {"sel": "#btnReroll", "t": "数据从哪来", "pos": "bottom", "b": "点<em>重掷</em>换一个随机种子，或用<em>上传</em>喂进你自己的尺度-性能序列。换了数据，右边立刻重算。"}, {"sel": "#ctlTau", "t": "先调门槛", "pos": "right", "b": "<em>τ</em> 是判定跳变的阈值。调小，更容易被判成跳变；调大，曲线会被抹平。别急着看图，先想清楚你能容忍多大的跳幅。"}, {"sel": "#chartMain", "t": "主图怎么读", "pos": "left", "b": "横轴是规模，纵轴是性能。盯那条<em>窄过渡带</em>——真实相变和量纲假象在这里长得几乎一样，这正是本实验室存在的理由。"}, {"sel": "#verdictBox", "t": "别只看结论", "pos": "left", "b": "判定卡给「跳变 / 连续 / 假象」，下面挂着四项证据：跳幅、尺度 σ̂、检出位置、link 证据。结论可以错，<em>证据必须能复核</em>。"}, {"sel": "#caveatNote", "t": "最后一句", "pos": "left", "b": "这里的结论只对当前合成口径成立。换真实模型、换评测集，都得重跑。这就是<em>检测</em>和<em>认证</em>的区别。"}]};</script><!-- tl-lab-director v1：实验室负责人引导
-     由 build.sh 注入 </body> 前（晚于 vendor-shell，故层级在上）
+     由 build.sh 注入 <script id="tl-return-dock-hide">(function(){if(window.parent&&window.parent!==window){var d=document.getElementById("tl-return-dock");if(d)d.style.display="none";}})();</script>
+</body> 前（晚于 vendor-shell，故层级在上）
      配置从 window.__TLD_CFG 读，见 build.sh 里的 V1/V4 两份 -->
 <style>
 #tld{position:fixed;inset:0;z-index:999990;pointer-events:none;
@@ -3780,7 +3778,8 @@ body>.page{flex:1 1 auto!important;min-height:0!important;display:flex!important
   }
   #tl-return-dock:hover { transform: translateY(-1px); filter: brightness(1.07); }
 </style>
-<button id="tl-return-dock" type="button" onclick="(function(){ if(window.parent && window.parent !== window){ window.parent.postMessage({type:'TRUSTLAB_EXIT_LAB'}, '*'); } else { window.location.href = '../'; } })()">← 返回 AI 失效博物馆</button>
+<button id="tl-return-dock" type="button" onclick="(function(){ if(window.parent && window.parent !== window){ window.parent.postMessage({type:'TRUSTLAB_EXIT_LAB'}, '*'); } else { window.location.href = '../#/vault'; } })()">← 返回 AI 失效博物馆</button>
+<script id="tl-return-dock-hide">(function(){if(window.parent&&window.parent!==window){var d=document.getElementById("tl-return-dock");if(d)d.style.display="none";}})();</script>
 </body>
 </html>
 
