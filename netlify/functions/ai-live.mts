@@ -52,7 +52,24 @@ function getClient(reqBody?: AiLiveRequest): { client: OpenAI; model: string; so
   return null;
 }
 
-export default async (req: Request, _context: Context) => {
+// Lightweight per-IP sliding-window rate limiter (12 req / 60s) to protect Netlify AI Gateway quota
+const aiRateMap = new Map<string, number[]>();
+const AI_WINDOW_MS = 60_000;
+const AI_MAX_PER_WINDOW = 12;
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (aiRateMap.get(ip) || []).filter((t) => now - t < AI_WINDOW_MS);
+  if (recent.length >= AI_MAX_PER_WINDOW) {
+    aiRateMap.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  aiRateMap.set(ip, recent);
+  return false;
+}
+
+export default async (req: Request, context: Context) => {
   // Health / capability probe
   if (req.method === "GET") {
     const ready = Boolean(
@@ -75,6 +92,17 @@ export default async (req: Request, _context: Context) => {
 
   if (req.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
+  }
+
+  const clientIp = context.ip || req.headers.get("x-forwarded-for") || "unknown";
+  if (isRateLimited(clientIp)) {
+    return Response.json(
+      {
+        available: false,
+        error: "请求过于频繁（单分钟限 12 次云端大模型调用），请稍后再试或切换零延迟离线模式。",
+      },
+      { status: 429 }
+    );
   }
 
   const body = (await req.json().catch(() => null)) as AiLiveRequest | null;
