@@ -1,5 +1,7 @@
 import type { Config, Context } from "@netlify/functions";
 import OpenAI from "openai";
+import { validateAllowedBaseUrl } from "../../src/engines/llmAllowlist.ts";
+import { checkPersistentRateLimit } from "./_rateLimit.mts";
 
 interface AiLiveRequest {
   mode: "rag" | "jailbreak";
@@ -14,15 +16,21 @@ interface AiLiveRequest {
   userModel?: string;
 }
 
-function getClient(reqBody?: AiLiveRequest): { client: OpenAI; model: string; source: string } | null {
-  // 1. User-supplied temporary key (in-memory only, never stored)
+function getClient(
+  reqBody?: AiLiveRequest
+): { client: OpenAI; model: string; source: string } | { error: string; status: number } | null {
+  // 1. User-supplied temporary key (in-memory only, never stored; strict SSRF allowlist on baseURL)
   if (reqBody?.userApiKey && reqBody.userApiKey.trim().length >= 10) {
+    const check = validateAllowedBaseUrl(reqBody.userBaseUrl);
+    if (!check.ok) {
+      return { error: check.error, status: 400 };
+    }
     return {
       client: new OpenAI({
         apiKey: reqBody.userApiKey.trim(),
-        baseURL: reqBody.userBaseUrl?.trim() || undefined,
+        baseURL: check.baseUrl,
       }),
-      model: reqBody.userModel?.trim() || "gpt-4o-mini",
+      model: reqBody.userModel?.trim().slice(0, 64) || "gpt-4o-mini",
       source: "user-key",
     };
   }
@@ -52,23 +60,6 @@ function getClient(reqBody?: AiLiveRequest): { client: OpenAI; model: string; so
   return null;
 }
 
-// Lightweight per-IP sliding-window rate limiter (12 req / 60s) to protect Netlify AI Gateway quota
-const aiRateMap = new Map<string, number[]>();
-const AI_WINDOW_MS = 60_000;
-const AI_MAX_PER_WINDOW = 12;
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const recent = (aiRateMap.get(ip) || []).filter((t) => now - t < AI_WINDOW_MS);
-  if (recent.length >= AI_MAX_PER_WINDOW) {
-    aiRateMap.set(ip, recent);
-    return true;
-  }
-  recent.push(now);
-  aiRateMap.set(ip, recent);
-  return false;
-}
-
 export default async (req: Request, context: Context) => {
   // Health / capability probe
   if (req.method === "GET") {
@@ -94,23 +85,15 @@ export default async (req: Request, context: Context) => {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
   }
 
-  const clientIp = context.ip || req.headers.get("x-forwarded-for") || "unknown";
-  if (isRateLimited(clientIp)) {
-    return Response.json(
-      {
-        available: false,
-        error: "请求过于频繁（单分钟限 12 次云端大模型调用），请稍后再试或切换零延迟离线模式。",
-      },
-      { status: 429 }
-    );
-  }
-
   const body = (await req.json().catch(() => null)) as AiLiveRequest | null;
   if (!body || !body.mode) {
     return Response.json({ error: "Invalid request payload" }, { status: 400 });
   }
 
   const resolved = getClient(body);
+  if (resolved && "error" in resolved) {
+    return Response.json({ available: false, error: resolved.error }, { status: resolved.status });
+  }
   if (!resolved) {
     return Response.json(
       {
@@ -119,6 +102,20 @@ export default async (req: Request, context: Context) => {
       },
       { status: 503 }
     );
+  }
+
+  // Persistent Netlify Blobs rate limit (30/hr per IP + 300/day global gateway quota)
+  const clientIp = context.ip || req.headers.get("x-forwarded-for") || "unknown";
+  const rl = await checkPersistentRateLimit({
+    scope: "ai-live",
+    ip: clientIp,
+    perIpLimit: 30,
+    perIpWindow: "hour",
+    globalDailyLimit: 300,
+    skipGlobalQuota: resolved.source === "user-key",
+  });
+  if (!rl.allowed) {
+    return Response.json({ available: false, error: rl.reason }, { status: 429 });
   }
 
   try {

@@ -13,17 +13,15 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { EXHIBIT_LIST, EXHIBITS, ExhibitId, PersonaId } from './data/museumData';
+import { EXHIBIT_LIST, EXHIBITS, ExhibitId } from './data/museumData';
 import { ExteriorDestination, MuseumExteriorView } from './components/MuseumExteriorView';
 import { IndoorMapAtriumView } from './components/IndoorMapAtriumView';
 import { TourSelectorView } from './components/TourSelectorView';
 import { MuseumDrawer, DrawerRoute } from './components/MuseumDrawer';
 import { RagAssistantModal } from './components/RagAssistantModal';
 import { ExhibitShell } from './components/ExhibitShell';
-import { GUIDE_PROFILES, GuideSelection, stopGuideSpeech } from './data/guidesData';
+import { GUIDE_PROFILES, GuideSelection } from './data/guidesData';
 import { Lang, MUSEUM_I18N } from './data/i18n';
-import type { CuratedRef } from './components/CuratorStudioView';
-import { BlueprintTarget } from './components/SpatialBlueprintModal';
 import { GUIDED_TOURS, GuidedTourBar, TourId } from './components/GuidedTourBar';
 import { IcebreakerModal } from './components/IcebreakerModal';
 import { CommandPalette, PaletteAction } from './components/CommandPalette';
@@ -31,7 +29,7 @@ import { ShortcutModal } from './components/ShortcutModal';
 import { CuratorWidget } from './components/CuratorWidget';
 import { GuideTourOverlay } from './components/GuideTourOverlay';
 import { VisitorAuthModal } from './components/VisitorAuthModal';
-import { GUIDE_CUSTOM_ROUTES, GuideStopTarget } from './data/guideRoutesData';
+import { GuideStopTarget } from './data/guideRoutesData';
 import {
   VisitorAccount,
   computeVisitorPerks,
@@ -40,6 +38,8 @@ import {
 } from './data/visitorProfile';
 import { museumAudio } from './engines/audio';
 import { museumSoundscape, SoundZone } from './engines/ambientSoundscape';
+import { ATRIUM_GUIDES, ROUTE_LABELS, Route, hashToRoute, routeToHash } from './routes/museumRoutes';
+import { useMuseumState } from './hooks/useMuseumState';
 
 // Route-level React.lazy code splitting to keep initial bundle ultra-fast (<200KB)
 const LiteratureArchiveView = lazy(() => import('./components/LiteratureArchiveView').then((m) => ({ default: m.LiteratureArchiveView })));
@@ -77,92 +77,14 @@ const ExhibitM10Bias = lazy(() => import('./exhibits/ExhibitM10Bias').then((m) =
 const ExhibitM11Agent = lazy(() => import('./exhibits/ExhibitM11Agent').then((m) => ({ default: m.ExhibitM11Agent })));
 const ExhibitM12Collapse = lazy(() => import('./exhibits/ExhibitM12Collapse').then((m) => ({ default: m.ExhibitM12Collapse })));
 
-type Route =
-  | BlueprintTarget
-  | { view: 'guides' }
-  | { view: 'prologue' }
-  | { view: 'tours' }
-  | { view: 'graph' }
-  | { view: 'literature' }
-  | { view: 'glossary' }
-  | { view: 'rogue' }
-  | { view: 'cloudgames' }
-  | { view: 'maze3d' }
-  | { view: 'murder' }
-  | { view: 'exam' }
-  | { view: 'audit-lab' };
-
-type SimpleView = Exclude<Route['view'], 'exhibit'>;
-
-const ROUTE_LABELS: Record<SimpleView, string> = {
-  exterior: '博物馆外观广场',
-  atrium: '大厅三维地图',
-  tours: '选择游览方式',
-  guides: '选择专属导游',
-  prologue: '序厅 · 守馆人叙事',
-  graph: '织识 · 知识图谱',
-  literature: 'AI 失效文献知见录',
-  glossary: '识词释义',
-  vault: '地下自主科研实验室',
-  redpen: '红笔排雷室',
-  rogue: '黑心 AI 模拟器',
-  cloudgames: '云游戏专区',
-  maze3d: '指标塔 · 3D 迷宫',
-  murder: '黑箱罗生门 · 剧本杀',
-  exam: '科举殿试 · 考场与金榜',
-  'audit-lab': '工业级模型体检台 (CSV)',
-  machine: '00 号可开机裸机',
-  infamy: 'AI 翻车墓碑廊',
-  courtroom: 'AI 审讯法庭',
-  timeline: '50 年时间长河',
-  studio: '我的私人策展室',
-  passport: '审计护照与纪念票根',
-  wall: '观众翻车投稿墙',
-  arena: '鉴伪官挑战赛',
-};
-
-const VALID_SIMPLE_VIEWS = new Set<string>(Object.keys(ROUTE_LABELS));
-
-function routeToHash(r: Route): string {
-  if (r.view === 'exterior') return '#/';
-  if (r.view === 'exhibit') return `#/exhibit/${r.id}`;
-  return `#/${r.view}`;
-}
-
-function hashToRoute(hash: string): Route {
-  const withoutQuery = hash.split('?')[0] || '';
-  const cleaned = withoutQuery.replace(/^#\/?/, '').trim().toLowerCase();
-  if (!cleaned) return { view: 'exterior' };
-  const parts = cleaned.split('/');
-  if (parts[0] === 'exhibit' && parts[1] && parts[1] in EXHIBITS) {
-    return { view: 'exhibit', id: parts[1] as ExhibitId };
-  }
-  if (VALID_SIMPLE_VIEWS.has(parts[0])) {
-    return { view: parts[0] as SimpleView } as Route;
-  }
-  return { view: 'exterior' };
-}
-
-const ATRIUM_GUIDES: Record<PersonaId, string> = {
-  wu: '欢迎来到 Trust Lab 实体感线上博物馆！在三维室内全景图里直接点击任意金色地标就能进馆，不懂的概念随时点右上角「AI 智能问答」！',
-  ce: '点击左上角「≡」打开敦煌风格馆藏总目，内含 24 篇顶会《文献知见录》、识词释义翻翻卡与地下自主科研双子星实验室。',
-  pi: '强推「红笔排雷室」和「AI 审讯法庭」，还可以去「审计护照」导出你的实体烫金入馆纪念票根！',
-  dang: '按 Ctrl+K 全馆检索，按 Z 禅模式隐去界面，按 T 随时切换温润白昼文博厅与夜间暗厅。',
-};
-
-const STORAGE_STAMP = 'trustlab.v2.stamped';
-const STORAGE_STUDIO = 'trustlab.v5.studio';
-const STORAGE_KG_LIT = 'trustlab.v8.kg_lit';
-const STORAGE_GUIDE = 'trustlab.v9.guide';
-const STORAGE_AUTO_VOICE = 'trustlab.v13.auto_voice';
-
 export const App: React.FC = () => {
   const [route, setRoute] = useState<Route>(() => hashToRoute(window.location.hash));
 
-  // Bidirectional Hash URL sync for GitHub Pages (supports refresh, Back/Forward, and direct exhibit links)
+  // Bidirectional Hash URL sync (supports refresh, Back/Forward, and direct exhibit/report links)
   useEffect(() => {
     const target = routeToHash(route);
-    if (window.location.hash !== target) {
+    const currentBase = (window.location.hash || '#/').split('?')[0];
+    if (currentBase !== target) {
       window.location.hash = target;
     }
   }, [route]);
@@ -180,28 +102,8 @@ export const App: React.FC = () => {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
   const [soundOn, setSoundOn] = useState(true);
-  const [autoVoiceOn, setAutoVoiceOn] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_AUTO_VOICE);
-      if (saved === 'false') return false;
-    } catch {
-      // ignore
-    }
-    return true;
-  });
-  const toggleAutoVoice = useCallback(() => {
-    setAutoVoiceOn((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(STORAGE_AUTO_VOICE, String(next));
-      } catch {
-        // ignore
-      }
-      if (!next) stopGuideSpeech();
-      return next;
-    });
-  }, []);
   const [ambientOn, setAmbientOn] = useState(false);
   const [lang, setLang] = useState<Lang>('zh');
   const t = MUSEUM_I18N[lang];
@@ -238,25 +140,32 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const [guideCheer, setGuideCheer] = useState<string | null>(null);
   const [guideFromExterior, setGuideFromExterior] = useState(true);
-  const [selectedGuide, setSelectedGuide] = useState<GuideSelection>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_GUIDE) as GuideSelection | null;
-      if (saved === 'none' || saved === 'wu' || saved === 'ce' || saved === 'pi' || saved === 'dang') {
-        return saved;
-      }
-    } catch {
-      // ignore
-    }
-    return 'wu';
-  });
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const handleGuideStamped = useCallback((cheer: string) => {
+    setGuideCheer(cheer);
+    setGuideTour((gt) => (gt.active ? { ...gt, beat: 'outro' } : gt));
+  }, []);
+
+  const {
+    autoVoiceOn,
+    toggleAutoVoice,
+    selectedGuide,
+    persistSelectedGuide,
+    stamped,
+    stampExhibit,
+    litKgNodes,
+    lightKgNode,
+    studioItems,
+    toggleStudioItem,
+  } = useMuseumState(showToast, handleGuideStamped);
 
   const handleConfirmGuide = useCallback((next: GuideSelection) => {
-    setSelectedGuide(next);
-    try {
-      localStorage.setItem(STORAGE_GUIDE, next);
-    } catch {
-      // ignore
-    }
+    persistSelectedGuide(next);
     if (guideFromExterior) {
       setGuideTour({ active: false, stopIndex: -1, beat: 'intro' });
       setRoute({ view: 'prologue' });
@@ -268,7 +177,7 @@ export const App: React.FC = () => {
       setGuideTour({ active: false, stopIndex: -1, beat: 'intro' });
       setRoute({ view: 'atrium' });
     }
-  }, [guideFromExterior]);
+  }, [guideFromExterior, persistSelectedGuide]);
 
   // Sync procedural 4-Wing Ambient Soundscape with current location
   useEffect(() => {
@@ -280,54 +189,6 @@ export const App: React.FC = () => {
         : 'atrium';
     museumSoundscape.setZone(zone);
   }, [route]);
-
-  const [stamped, setStamped] = useState<Set<ExhibitId>>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_STAMP);
-      if (raw) return new Set(JSON.parse(raw) as ExhibitId[]);
-    } catch {
-      // ignore
-    }
-    return new Set();
-  });
-
-  const [litKgNodes, setLitKgNodes] = useState<Set<string>>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KG_LIT);
-      if (raw) return new Set(JSON.parse(raw) as string[]);
-    } catch {
-      // ignore
-    }
-    return new Set(['core']);
-  });
-
-  const lightKgNode = useCallback((nodeId: string) => {
-    setLitKgNodes((prev) => {
-      if (prev.has(nodeId)) return prev;
-      const next = new Set(prev);
-      next.add(nodeId);
-      try {
-        localStorage.setItem(STORAGE_KG_LIT, JSON.stringify([...next]));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }, []);
-
-  const [studioItems, setStudioItems] = useState<CuratedRef[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_STUDIO);
-      if (raw) return JSON.parse(raw) as CuratedRef[];
-    } catch {
-      // ignore
-    }
-    return [
-      { kind: 'exhibit', id: 'm1' },
-      { kind: 'tombstone', id: 'pizza-glue' },
-      { kind: 'exhibit', id: 'm9' },
-    ];
-  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -344,54 +205,6 @@ export const App: React.FC = () => {
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
   }, []);
-
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 3200);
-  }, []);
-
-  const stampExhibit = useCallback(
-    (id: ExhibitId) => {
-      setStamped((prev) => {
-        if (prev.has(id)) return prev;
-        const next = new Set(prev);
-        next.add(id);
-        try {
-          localStorage.setItem(STORAGE_STAMP, JSON.stringify([...next]));
-        } catch {
-          // ignore
-        }
-        museumAudio.stamp();
-        showToast(`已盖章解锁「${EXHIBITS[id].number} ${EXHIBITS[id].title}」并收入审计护照！`);
-        if (selectedGuide !== 'none') {
-          const cheers = GUIDE_PROFILES[selectedGuide].stampCheers;
-          setGuideCheer(cheers[next.size % cheers.length]);
-          setGuideTour((gt) => (gt.active ? { ...gt, beat: 'outro' } : gt));
-        }
-        return next;
-      });
-    },
-    [showToast, selectedGuide]
-  );
-
-  const toggleStudioItem = useCallback(
-    (ref: CuratedRef) => {
-      setStudioItems((prev) => {
-        const exists = prev.some((x) => x.kind === ref.kind && x.id === ref.id);
-        const next = exists
-          ? prev.filter((x) => !(x.kind === ref.kind && x.id === ref.id))
-          : [...prev, ref];
-        try {
-          localStorage.setItem(STORAGE_STUDIO, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        showToast(exists ? '已从我的私人微展移除' : '已收藏进「我的私人策展室」！');
-        return next;
-      });
-    },
-    [showToast]
-  );
 
   const startTour = useCallback((tourId: TourId) => {
     const first = GUIDED_TOURS[tourId].stops[0];
@@ -709,6 +522,7 @@ export const App: React.FC = () => {
 
             <button
               className="nav-pill hide-on-phone"
+              aria-label="切换中英文界面"
               title="切换中英文界面 / Toggle Language"
               onClick={() => {
                 museumAudio.click();
@@ -721,6 +535,7 @@ export const App: React.FC = () => {
 
             <button
               className={`nav-pill hide-on-phone ${autoVoiceOn ? 'active' : ''}`}
+              aria-label={autoVoiceOn ? '关闭导游自动语音' : '开启导游自动语音'}
               title={autoVoiceOn ? '导游自动语音已开启（点击关闭）' : '导游自动语音已关闭（点击开启）'}
               onClick={() => {
                 museumAudio.click();
@@ -734,6 +549,7 @@ export const App: React.FC = () => {
 
             <button
               className={`nav-pill hide-on-mobile ${ambientOn ? 'active' : ''}`}
+              aria-label={ambientOn ? '关闭环境声景' : '开启环境声景'}
               title={ambientOn ? '关闭四翼环境声景' : '开启四翼文博环境声景（纯离线合成）'}
               onClick={() => {
                 const zone: SoundZone =
@@ -752,6 +568,7 @@ export const App: React.FC = () => {
 
             <button
               className="nav-pill hide-on-mobile"
+              aria-label="全馆语义检索"
               title="全馆检索 (Ctrl+K)"
               onClick={() => {
                 museumAudio.click();
@@ -764,6 +581,7 @@ export const App: React.FC = () => {
 
             <button
               className="nav-pill hide-on-phone"
+              aria-label="切换白昼与夜间主题"
               title="切换白昼文博厅 / 夜间暗厅 (T)"
               onClick={() => {
                 museumAudio.click();

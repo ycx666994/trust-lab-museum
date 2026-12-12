@@ -1,6 +1,7 @@
 import type { Config, Context } from '@netlify/functions';
 import { getStore } from '@netlify/blobs';
 import { EXAM_PAPERS } from '../../src/data/examBankData.ts';
+import { checkPersistentRateLimit } from './_rateLimit.mts';
 
 interface CloudExamRecord {
   id: string;
@@ -17,9 +18,6 @@ interface CloudExamRecord {
 const VALID_AVATARS = new Set(['🔍', '🦊', '📜', '⚖️', '🏮', '🛡️']);
 const PAPER_MAP = new Map(EXAM_PAPERS.map((p) => [p.id, p]));
 
-// Lightweight in-memory burst guard (per isolate)
-const recentByIp = new Map<string, number>();
-
 export default async (req: Request, context: Context) => {
   const store = getStore('trustlab-leaderboard');
 
@@ -29,7 +27,8 @@ export default async (req: Request, context: Context) => {
       const paperFilter = url.searchParams.get('paper') || 'all';
 
       const { blobs } = await store.list({ prefix: 'rec/' });
-      const recent = blobs.slice(-200);
+      const sorted = [...blobs].sort((a, b) => a.key.localeCompare(b.key));
+      const recent = sorted.slice(-150);
       const loaded = await Promise.all(
         recent.map(async (b) => {
           try {
@@ -64,11 +63,15 @@ export default async (req: Request, context: Context) => {
     try {
       const ip = context.ip || req.headers.get('x-forwarded-for') || 'unknown';
       const now = Date.now();
-      const last = recentByIp.get(ip) || 0;
-      if (now - last < 5000) {
-        return Response.json({ error: '提交过于频繁，请 5 秒后再试' }, { status: 429 });
+      const rl = await checkPersistentRateLimit({
+        scope: 'leaderboard',
+        ip,
+        perIpLimit: 3,
+        perIpWindow: 'minute',
+      });
+      if (!rl.allowed) {
+        return Response.json({ error: rl.reason || '提交过于频繁，请稍后再试' }, { status: 429 });
       }
-      recentByIp.set(ip, now);
 
       const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
       if (!body) {

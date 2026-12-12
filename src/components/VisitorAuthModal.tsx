@@ -70,6 +70,9 @@ export const VisitorAuthModal: React.FC<VisitorAuthModalProps> = ({
       onClick={onClose}
     >
       <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label="访客入场昵称牌登记"
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         onClick={(e) => e.stopPropagation()}

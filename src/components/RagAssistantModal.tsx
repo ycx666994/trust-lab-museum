@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, BookOpen, Bot, Globe, KeyRound, Loader2, Send, Sparkles, WifiOff, X } from 'lucide-react';
 import { queryLocalRag, RagResponse } from '../engines/localRag';
 import { askLiveRagLlm, LiveAiStatus, probeLiveAiStatus, UserLlmConfig } from '../engines/cloudApi';
+import { ALLOWED_LLM_PROVIDERS } from '../engines/llmAllowlist';
 import { ExhibitId } from '../data/museumData';
 import { museumAudio } from '../engines/audio';
 
@@ -127,6 +128,9 @@ export const RagAssistantModal: React.FC<RagAssistantModalProps> = ({
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI 博物馆智能问答助手"
         onClick={(e) => e.stopPropagation()}
         className="vitrine-panel"
         style={{
@@ -162,6 +166,7 @@ export const RagAssistantModal: React.FC<RagAssistantModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="关闭智能问答弹窗"
             onClick={onClose}
             style={{ background: 'none', border: 'none', color: '#fff8ee', cursor: 'pointer', padding: 4 }}
           >
@@ -246,12 +251,18 @@ export const RagAssistantModal: React.FC<RagAssistantModalProps> = ({
               placeholder="可选：临时 OpenAI 兼容 Key（仅存内存）"
               style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', fontSize: 12, background: 'var(--bg-card)', color: 'var(--text-primary)' }}
             />
-            <input
+            <select
+              aria-label="选择受信任的模型服务商（SSRF 白名单）"
               value={userBaseUrl}
               onChange={(e) => setUserBaseUrl(e.target.value)}
-              placeholder="可选 Base URL (如 DeepSeek/OpenRouter)"
               style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', fontSize: 12, background: 'var(--bg-card)', color: 'var(--text-primary)' }}
-            />
+            >
+              {ALLOWED_LLM_PROVIDERS.map((p) => (
+                <option key={p.id} value={p.baseUrl}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
             <input
               value={userModel}
               onChange={(e) => setUserModel(e.target.value)}

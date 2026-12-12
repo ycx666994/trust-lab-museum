@@ -33,7 +33,10 @@ export default async (req: Request, _context: Context) => {
         }
       }
 
-      const recent = subBlobs.slice(-100).reverse();
+      const recent = [...subBlobs]
+        .sort((a, b) => a.key.localeCompare(b.key))
+        .slice(-100)
+        .reverse();
       const loaded = await Promise.all(
         recent.map(async (b) => {
           try {

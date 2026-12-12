@@ -412,7 +412,7 @@ export const MuseumDrawer: React.FC<MuseumDrawerProps> = ({
               {health.online ? '🟢 云端全栈在线' : '🟡 纯离线零依赖模式'}
             </span>
             <span className="font-mono" style={{ opacity: 0.72, fontSize: 10.5 }}>
-              {health.online ? `v${health.version || '2.22.0'} · ${health.latencyMs ?? 0}ms` : 'v2.22.0'}
+              {health.online ? `v${health.version || '2.23.0'} · ${health.latencyMs ?? 0}ms` : 'v2.23.0'}
             </span>
           </div>
           <div style={{ fontSize: 10.5, opacity: 0.75 }}>

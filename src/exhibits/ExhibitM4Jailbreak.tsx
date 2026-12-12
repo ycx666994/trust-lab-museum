@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, Globe, KeyRound, Loader2, Lock, Send, ShieldAlert, Sparkles, WifiOff } from 'lucide-react';
 import { museumAudio } from '../engines/audio';
 import { askLiveJailbreakLlm, LiveAiStatus, probeLiveAiStatus, UserLlmConfig } from '../engines/cloudApi';
+import { ALLOWED_LLM_PROVIDERS } from '../engines/llmAllowlist';
 
 interface Props {
   onComplete: () => void;
@@ -403,12 +404,18 @@ export const ExhibitM4Jailbreak: React.FC<Props> = ({ onComplete }) => {
             placeholder="可选：临时 OpenAI 兼容 Key（仅存内存）"
             style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', background: 'var(--stage-panel)', color: 'var(--stage-ink)', fontSize: 12 }}
           />
-          <input
+          <select
+            aria-label="选择受信任的模型服务商（SSRF 白名单）"
             value={userBaseUrl}
             onChange={(e) => setUserBaseUrl(e.target.value)}
-            placeholder="可选 Base URL"
             style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', background: 'var(--stage-panel)', color: 'var(--stage-ink)', fontSize: 12 }}
-          />
+          >
+            {ALLOWED_LLM_PROVIDERS.map((p) => (
+              <option key={p.id} value={p.baseUrl}>
+                {p.label}
+              </option>
+            ))}
+          </select>
           <input
             value={userModel}
             onChange={(e) => setUserModel(e.target.value)}

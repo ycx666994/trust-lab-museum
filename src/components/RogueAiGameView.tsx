@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertTriangle, ArrowLeft, ArrowRight, Flame, RotateCcw, ShieldCheck, Skull, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Flame, RotateCcw, ShieldCheck, Skull, Sparkles } from 'lucide-react';
 import { EXHIBITS, ExhibitId } from '../data/museumData';
 import { museumAudio } from '../engines/audio';
 

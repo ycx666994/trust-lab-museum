@@ -8,7 +8,6 @@ import {
   Cpu,
   Flame,
   FlaskConical,
-  Gavel,
   Search,
   ShieldAlert,
   Sparkles,

@@ -24,7 +24,7 @@ export default async (_req: Request, _context: Context): Promise<Response> => {
     JSON.stringify({
       status: blobsOk ? 'healthy' : 'degraded',
       service: 'trust-lab-museum-backend',
-      version: '2.22.0',
+      version: '2.23.0',
       latencyMs: Date.now() - started,
       timestamp: new Date().toISOString(),
       services: {

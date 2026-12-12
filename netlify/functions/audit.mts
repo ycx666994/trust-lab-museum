@@ -4,6 +4,7 @@ import {
   runIndustrialAudit,
   type PredictionRow,
 } from '../../src/engines/csvAuditEngine.ts';
+import { checkPersistentRateLimit } from './_rateLimit.mts';
 
 function jsonResp(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data, null, 2), {
@@ -18,13 +19,13 @@ function jsonResp(data: unknown, status = 200): Response {
   });
 }
 
-export default async (req: Request, _context: Context): Promise<Response> => {
+export default async (req: Request, context: Context): Promise<Response> => {
   if (req.method === 'OPTIONS') return jsonResp({ ok: true }, 204);
 
   if (req.method === 'GET') {
     return jsonResp({
       service: 'Trust Lab MLOps Headless Compliance Audit API',
-      version: '2.22.0',
+      version: '2.23.0',
       usage: {
         endpoint: 'POST /api/audit',
         strictMode: 'POST /api/audit?strict=1 (returns HTTP 422 when verdict === FAIL)',
@@ -39,6 +40,18 @@ export default async (req: Request, _context: Context): Promise<Response> => {
 
   if (req.method !== 'POST') {
     return jsonResp({ error: 'Method not allowed' }, 405);
+  }
+
+  const ip = context.ip || req.headers.get('x-forwarded-for') || 'unknown';
+  const rl = await checkPersistentRateLimit({
+    scope: 'audit',
+    ip,
+    perIpLimit: 60,
+    perIpWindow: 'hour',
+    globalDailyLimit: 1000,
+  });
+  if (!rl.allowed) {
+    return jsonResp({ error: rl.reason }, 429);
   }
 
   const url = new URL(req.url);

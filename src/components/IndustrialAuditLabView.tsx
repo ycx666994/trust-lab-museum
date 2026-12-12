@@ -292,7 +292,7 @@ export const IndustrialAuditLabView: React.FC<IndustrialAuditLabViewProps> = ({ 
 
       {/* Audit Dashboard */}
       {report && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Verdict Banner + 5 KPI Cards */}
           <div
             className="vitrine-panel"

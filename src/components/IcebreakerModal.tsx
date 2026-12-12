@@ -66,6 +66,9 @@ export const IcebreakerModal: React.FC<IcebreakerModalProps> = ({ onClose, onJum
       }}
     >
       <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label="30 秒入馆防骗盲测"
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         className="vitrine-panel"

@@ -119,7 +119,7 @@ export const ResearchVaultView: React.FC<ResearchVaultViewProps> = ({
               setTab('whitebox');
             }}
           >
-            ⚙️ Trust Lab v22.0 双态全栈与白箱可审计架构
+            ⚙️ Trust Lab v2.23.0 双态全栈与白箱可审计架构
           </button>
         </div>
       </div>
@@ -237,9 +237,9 @@ export const ResearchVaultView: React.FC<ResearchVaultViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10, fontSize: 13, color: 'var(--text-secondary)' }}>
               <div><code className="font-mono" style={{ color: '#0284c7' }}>POST /api/audit?strict=1</code> — 无头 CI/CD 模型门禁（不达标返回 HTTP 422）</div>
               <div><code className="font-mono" style={{ color: '#059669' }}>POST/GET /api/audit-reports</code> — SHA-256 防篡改云端审计存证与链接核验</div>
-              <div><code className="font-mono" style={{ color: '#7d352b' }}>GET/POST /api/leaderboard</code> — 全网殿试金榜（服务端 20 题判卷防作弊）</div>
+              <div><code className="font-mono" style={{ color: '#7d352b' }}>GET/POST /api/leaderboard</code> — 全网殿试金榜（服务端作答复核与耗时合理性校验）</div>
               <div><code className="font-mono" style={{ color: '#7d352b' }}>GET/POST/PATCH /api/submissions</code> — 全网 AI 翻车投稿墙与持久化云端点赞</div>
-              <div><code className="font-mono" style={{ color: '#b45309' }}>GET/POST /api/ai-live</code> — Netlify AI Gateway / 临时 Key 代理（含 IP 限流）</div>
+              <div><code className="font-mono" style={{ color: '#b45309' }}>GET/POST /api/ai-live</code> — 受信任白名单代理（Blobs 持久化限流 + 每日配额）</div>
               <div><code className="font-mono" style={{ color: '#0284c7' }}>GET /api/health & /api/metrics</code> — 微服务健康探针与前后测学习成效聚合</div>
             </div>
           </div>

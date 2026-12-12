@@ -90,7 +90,7 @@ function gmmPdf(x: number, comps: GaussianComponent[]): number {
 
 function sampleStandardNormal(rng: () => number): number {
   let u1 = rng();
-  let u2 = rng();
+  const u2 = rng();
   if (u1 < 1e-12) u1 = 1e-12;
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }

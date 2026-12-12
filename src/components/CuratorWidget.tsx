@@ -55,7 +55,7 @@ export const CuratorWidget: React.FC<CuratorWidgetProps> = ({
   const [speaking, setSpeaking] = useState(false);
   const [activeAnswer, setActiveAnswer] = useState<string | null>(null);
   const [bubbleText, setBubbleText] = useState<string | null>(null);
-  const [nodTick, setNodTick] = useState(0);
+  const [_nodTick, setNodTick] = useState(0);
 
   const profile = selectedGuide === 'none' ? null : GUIDE_PROFILES[selectedGuide];
 

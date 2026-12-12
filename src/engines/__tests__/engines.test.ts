@@ -6,6 +6,8 @@ import { evaluateCalibration, generateCalibSamples } from '../calibration';
 import { getSharedLM } from '../tllm';
 import { getBm25Stats, queryLocalRag } from '../localRag';
 import { parsePredictionCsv, runIndustrialAudit, SAMPLE_AUDIT_CSVS } from '../csvAuditEngine';
+import { ALLOWED_LLM_PROVIDERS, validateAllowedBaseUrl } from '../llmAllowlist';
+import { hashToRoute, routeToHash, ROUTE_LABELS } from '../../routes/museumRoutes';
 import { computePersonalLearningGain } from '../../data/learningMetrics';
 import { EXAM_PAPERS } from '../../data/examBankData';
 import { MURDER_CASES } from '../../data/murderMysteryData';
@@ -306,5 +308,47 @@ describe('8. Trust Lab 22.0 Learning Gain Telemetry & Server-Side Exam Grading C
       expect(perfect).toBe(100);
       expect(wrong).toBe(0);
     }
+  });
+});
+
+describe('9. Trust Lab 23.0 Backend SSRF Allowlist Security (llmAllowlist.ts)', () => {
+  it('permits empty baseUrl and all official HTTPS allowlisted providers', () => {
+    expect(validateAllowedBaseUrl(undefined).ok).toBe(true);
+    expect(validateAllowedBaseUrl('').ok).toBe(true);
+    for (const p of ALLOWED_LLM_PROVIDERS) {
+      const res = validateAllowedBaseUrl(p.baseUrl);
+      expect(res.ok).toBe(true);
+      if (res.ok) expect(res.baseUrl).toBe(p.baseUrl);
+    }
+  });
+
+  it('blocks SSRF targets: cloud metadata IP, localhost, non-HTTPS, custom ports, and arbitrary domains', () => {
+    const malicious = [
+      'http://169.254.169.254/latest/meta-data/',
+      'https://169.254.169.254/latest/meta-data/',
+      'http://localhost:8080/v1',
+      'https://127.0.0.1/v1',
+      'http://api.openai.com/v1',
+      'https://api.openai.com:8443/v1',
+      'https://user:pass@api.openai.com/v1',
+      'https://evil-attacker.example.com/v1',
+      'not-a-valid-url',
+    ];
+    for (const bad of malicious) {
+      expect(validateAllowedBaseUrl(bad).ok).toBe(false);
+    }
+  });
+});
+
+describe('10. Hash URL Routing Integrity (museumRoutes.ts)', () => {
+  it('round-trips all simple views and exhibits, strips query params on shared audit links, and falls back safely', () => {
+    expect(hashToRoute('')).toEqual({ view: 'exterior' });
+    expect(hashToRoute('#/')).toEqual({ view: 'exterior' });
+    expect(hashToRoute('#/unknown-route')).toEqual({ view: 'exterior' });
+    expect(hashToRoute('#/exhibit/m12')).toEqual({ view: 'exhibit', id: 'm12' });
+    expect(hashToRoute('#/audit-lab?report=AUD-20261212-ABCDEF')).toEqual({ view: 'audit-lab' });
+    expect(routeToHash({ view: 'exhibit', id: 'm3' })).toBe('#/exhibit/m3');
+    expect(routeToHash({ view: 'audit-lab' })).toBe('#/audit-lab');
+    expect(Object.keys(ROUTE_LABELS).length).toBeGreaterThanOrEqual(20);
   });
 });
